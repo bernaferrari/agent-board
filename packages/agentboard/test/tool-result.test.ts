@@ -34,3 +34,9 @@ test("rejects missing, invalid and failed replies before they reach UI state", (
   expect(() => readSnapshot({ projects: [], board: {} })).toThrow("incomplete")
   expect(() => readSnapshot({ projects: "wrong", board: null })).toThrow("incomplete")
 })
+
+test("uses preserved JSON text when a desktop host wraps structured content in an array", () => {
+  expect(readToolData({ structuredContent: [], content: [{ type: "text", text: JSON.stringify(snapshot) }] })).toEqual(
+    snapshot,
+  )
+})

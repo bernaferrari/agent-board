@@ -1,14 +1,57 @@
+import path from "node:path"
+import { tmpdir } from "node:os"
 import { z } from "zod"
 import { Issue } from "./types"
 import type { BeadsIssue, AgentBoardDependency } from "./types"
 
-export async function runBd(directory: string, args: string[]) {
-  const process = Bun.spawn(["bd", ...args, "--json"], {
+// Embedded trackers and legacy server trackers can coexist on the same desktop.
+const versions = new Map<string, Promise<number>>()
+async function binaryFor(directory: string) {
+  const metadata = await Bun.file(path.join(directory, ".beads/metadata.json"))
+    .json()
+    .catch(() => undefined)
+  const primary = Bun.which("bd")
+  if (!primary) throw new Error("Beads (bd) is missing from the desktop PATH.")
+  if (metadata?.dolt_mode !== "embedded") return primary
+  const candidates = [
+    ...new Set([
+      primary,
+      ...(Bun.env.PATH ?? "")
+        .split(path.delimiter)
+        .filter((dir) => path.isAbsolute(dir))
+        .map((dir) => Bun.which("bd", { PATH: dir }))
+        .filter((file): file is string => !!file),
+    ]),
+  ]
+  for (const file of candidates) {
+    if (!versions.has(file)) {
+      const probe = Bun.spawn([file, "--version"], { cwd: tmpdir(), stdout: "pipe", stderr: "ignore", timeout: 15000 })
+      versions.set(
+        file,
+        new Response(probe.stdout).text().then((output) => Number(/bd version v?(\d+)\./.exec(output)?.[1] ?? -1)),
+      )
+    }
+    const major = await versions.get(file)!
+    if (major < 0) versions.delete(file)
+    if (major >= 1) return file
+  }
+  if (await Bun.file(path.join(directory, ".beads", "embeddeddolt.gate.lock")).exists())
+    throw new Error(
+      "This project uses embedded Beads storage. AgentBoard could not find a compatible bd on the desktop PATH. Check bd --version and reopen the board.",
+    )
+  return primary
+}
+
+export async function runBd(directory: string, args: string[], signal?: AbortSignal) {
+  const binary = await binaryFor(directory)
+  signal?.throwIfAborted()
+  const process = Bun.spawn([binary, ...args, "--json"], {
     cwd: directory,
     stdin: "ignore",
     stdout: "pipe",
     stderr: "pipe",
-    timeout: 30000,
+    timeout: args[0] === "list" ? 240000 : 30000,
+    signal,
     env: Object.fromEntries(
       Object.entries(Bun.env).filter(
         ([key]) => !["BEADS_DIR", "BEADS_DB", "BEADS_DOLT_DATABASE", "BD_ROOT"].includes(key),
@@ -20,7 +63,14 @@ export async function runBd(directory: string, args: string[]) {
     new Response(process.stderr).text(),
     process.exited,
   ])
-  if (code !== 0) throw new Error(error.trim() || `Beads command failed (${code}). Check that bd and Dolt are running.`)
+  if (code !== 0) {
+    const detail = error.trim() || output.trim()
+    const parsed = z.object({ error: z.string() }).safeParse(await new Response(detail).json().catch(() => null))
+    const message = parsed.success ? parsed.data.error : detail
+    throw new Error(
+      message.split("\n\n")[0] || `Beads exited with code ${code}. Check the tracker with bd dolt status.`,
+    )
+  }
   if (!output.trim()) return null
   return JSON.parse(output) as unknown
 }

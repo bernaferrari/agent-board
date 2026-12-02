@@ -22,7 +22,7 @@ const transport = new StdioClientTransport({
 })
 await client.connect(transport)
 const tools = await client.listTools()
-assert.equal(tools.tools.length, 17)
+assert.equal(tools.tools.length, 18)
 assert.ok(tools.tools.some((tool) => tool.name === "issue_delete" && tool.annotations?.destructiveHint))
 assert.ok(tools.tools.some((tool) => tool.name === "search_mentions"))
 assert.ok(tools.tools.some((tool) => tool.name === "issue_activity_record"))

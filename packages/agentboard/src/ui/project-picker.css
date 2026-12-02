@@ -82,3 +82,17 @@
     transition: none;
   }
 }
+
+.project-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  color: var(--board-text);
+  background: var(--board-surface);
+  border-radius: 6px;
+  font-size: 13px;
+}
+.project-loading button {
+  margin-inline-start: auto;
+}

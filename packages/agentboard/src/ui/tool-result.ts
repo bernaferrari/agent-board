@@ -10,6 +10,7 @@ const snapshot = z.object({
   board: z
     .object({
       project,
+      revision: z.string().optional(),
       layout: BoardLayout.optional(),
       generatedAt: z.number(),
       columns: z.array(
@@ -47,7 +48,13 @@ export function readToolData(result: {
     throw new Error("The desktop response did not include workspace data. Try loading again.")
   // Some host transports preserve JSON text but omit structuredContent.
   // Reject unreadable responses before workspace state can be replaced.
-  const data = result.structuredContent ?? parseText(text!)
+  const structured = result.structuredContent
+  const data =
+    structured && typeof structured === "object" && !Array.isArray(structured)
+      ? structured
+      : text
+        ? parseText(text)
+        : structured
   const parsed = z.record(z.string(), z.unknown()).safeParse(data)
   if (!parsed.success) throw new Error("The desktop returned unreadable workspace data. Try loading again.")
   return parsed.data

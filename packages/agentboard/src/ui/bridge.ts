@@ -6,14 +6,22 @@ import { deliverChatMessage } from "./chat-handoff"
 import { readIssueSelection, readIssueLink } from "../issue-selection"
 import { createContextTracker, contextForHost } from "./context-sync"
 
-export const app = new App({ name: "AgentBoard", version: "0.1.29" }, { availableDisplayModes: ["fullscreen"] })
+export const app = new App({ name: "AgentBoard", version: "0.1.31" }, { availableDisplayModes: ["fullscreen"] })
 export const extensions = new OpenAIExtensions(app)
 const contextTracker = createContextTracker()
 
-export async function connect(onSnapshot: (snapshot: Snapshot) => void, onError: (message: string) => void) {
+export async function connect(
+  onSnapshot: (snapshot: Snapshot) => void,
+  onError: (message: string) => void,
+  onTransfer: (read: (options: LoadOptions) => Promise<Snapshot>) => void,
+) {
   app.ontoolresult = (result) => {
     try {
       const data = readToolData(result)
+      if (typeof data.transferID === "string") {
+        onTransfer(async (options) => readSnapshot(await completeBoard(data, options)))
+        return
+      }
       if ("projects" in data && "board" in data) onSnapshot(readSnapshot(data))
     } catch (cause) {
       onError(cause instanceof Error ? cause.message : String(cause))
@@ -30,18 +38,24 @@ export async function connect(onSnapshot: (snapshot: Snapshot) => void, onError:
     void app.requestDisplayMode({ mode: "fullscreen" }).catch(() => undefined)
 }
 
-export async function call<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
+export async function call<T>(name: string, args: Record<string, unknown> = {}, options: LoadOptions = {}): Promise<T> {
   const mutation = name === "issue_create" || name === "issue_update"
-  const data = readToolData(
-    await app
-      .callServerTool(
-        { name, arguments: mutation ? { ...args, receiptOnly: true } : args },
-        { timeout: name === "board_read" || name === "project_list" ? 15000 : 65000 },
-      )
-      .catch((cause: unknown) => {
-        throw requestError(cause, "ChatGPT didn’t return the result in time. Refresh before trying the action again.")
-      }),
+  const paged = ["board_read", "project_connect", "issue_delete", "dependency_update"].includes(name)
+  const data = await completeBoard(
+    readToolData(
+      await app
+        .callServerTool(
+          { name, arguments: mutation ? { ...args, receiptOnly: true } : paged ? { ...args, paged: true } : args },
+          { timeout: name === "project_list" ? 15000 : 65000 },
+        )
+        .catch((cause: unknown) => {
+          throw requestError(cause, "ChatGPT didn’t return the result in time. Refresh before trying the action again.")
+        }),
+    ),
+    options,
   )
+  if (name === "board_read" && args.knownRevision && data.unchanged === true && typeof data.generatedAt === "number")
+    return data as T
   if (mutation && data.writeCommitted === true && !("board" in data)) {
     const refreshed = await call<Snapshot>("board_read", { projectID: args.projectID }).catch((cause: unknown) => ({
       projects: [],
@@ -68,6 +82,70 @@ export async function call<T>(name: string, args: Record<string, unknown> = {}):
       ? readSnapshot(data)
       : data
   ) as T
+}
+
+type LoadOptions = { signal?: AbortSignal; progress?: (value: string) => void }
+
+async function completeBoard(initial: Record<string, unknown>, options: LoadOptions = {}) {
+  const transferID = initial.transferID
+  if (typeof transferID !== "string") {
+    options.signal?.throwIfAborted()
+    return initial
+  }
+  const read = async (page: number) =>
+    readToolData(
+      await app.callServerTool(
+        { name: "board_transfer", arguments: { transferID, page } },
+        { signal: options.signal, timeout: 20000 },
+      ),
+    )
+  try {
+    options.signal?.throwIfAborted()
+    let first = initial
+    while (first.waiting === true) {
+      options.progress?.("Reading issues from Beads…")
+      first = await read(0)
+    }
+    options.signal?.throwIfAborted()
+    if (!("transferID" in first)) return first
+    const count = first.pages
+    if (
+      typeof count !== "number" ||
+      !Number.isSafeInteger(count) ||
+      count < 1 ||
+      first.page !== 0 ||
+      typeof first.chunk !== "string"
+    )
+      throw new Error("The desktop returned an incomplete board page. Open the board again.")
+    const decode = (chunk: string) => Uint8Array.from(atob(chunk), (char) => char.charCodeAt(0))
+    const chunks = [decode(first.chunk)]
+    for (let start = 1; start < count; start += 6) {
+      options.signal?.throwIfAborted()
+      options.progress?.(`Loading issues · ${Math.round((start / count) * 100)}%`)
+      chunks.push(
+        ...(await Promise.all(
+          Array.from({ length: Math.min(6, count - start) }, async (_, offset) => {
+            const page = start + offset
+            const part = await read(page)
+            if (
+              part.transferID !== transferID ||
+              part.pages !== count ||
+              part.page !== page ||
+              typeof part.chunk !== "string"
+            )
+              throw new Error("The desktop returned an incomplete board page. Open the board again.")
+            return decode(part.chunk)
+          }),
+        )),
+      )
+    }
+    options.signal?.throwIfAborted()
+    const result = await new Response(new Blob(chunks).stream().pipeThrough(new DecompressionStream("gzip"))).json()
+    options.signal?.throwIfAborted()
+    return result as Record<string, unknown>
+  } finally {
+    void app.callServerTool({ name: "board_transfer", arguments: { transferID, release: true } }).catch(() => {})
+  }
 }
 
 function requestError(cause: unknown, timeout: string) {

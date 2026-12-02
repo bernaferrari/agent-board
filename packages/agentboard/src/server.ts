@@ -5,6 +5,7 @@ import { OpenAIExtensions } from "@openai/mcp-extensions/server"
 import { z } from "zod"
 import { homedir } from "node:os"
 import path from "node:path"
+import { boardTransfers } from "./board-transfer"
 import { loadBoard } from "./board"
 import { runBd, showIssue } from "./beads"
 import { issuePrompt } from "./prompts"
@@ -51,7 +52,7 @@ export function createServer(
   html: string,
   options: { desktopState?: string; chooseFolder?: () => Promise<string | null> } = {},
 ) {
-  const server = new McpServer({ name: "agent-board", version: "0.1.29" })
+  const server = new McpServer({ name: "agent-board", version: "0.1.31" })
   const extensions = new OpenAIExtensions(server)
   registerIssueMentions(server, extensions, store)
   const projectChoices = async () => {
@@ -76,19 +77,34 @@ export function createServer(
       ...(desktop.projectProblem ? { projectProblem: desktop.projectProblem } : {}),
     }
   }
-  const snapshot = async (id?: string, recover = false) => {
+  const transfers = boardTransfers()
+  let latestRead = 0
+  const snapshot = async (id?: string, recover = false, signal?: AbortSignal) => {
+    const read = ++latestRead
     const projects = store.list()
     const selected = id ?? store.selected() ?? projects[0]?.id
     const project = selected ? store.get(selected) : undefined
     const result = project
-      ? await loadBoard(project, store.positions(project.id))
-          .then((board) => ({ board: { ...board, layout: store.layout(project.id) } }))
+      ? await loadBoard(project, store.positions(project.id), signal)
+          .then((board) => {
+            const layout = store.layout(project.id)
+            return {
+              board: {
+                ...board,
+                layout,
+                ...(board.revision
+                  ? { revision: String(Bun.hash(JSON.stringify([board.revision, layout, board.graph.positions]))) }
+                  : {}),
+              },
+            }
+          })
           .catch((cause: unknown) => {
             if (!recover) throw cause
             return { board: null, problem: cause instanceof Error ? cause.message : String(cause) }
           })
       : { board: null }
-    if (result.board) store.select(result.board.project.id)
+    signal?.throwIfAborted()
+    if (result.board && read === latestRead) store.select(result.board.project.id)
     return {
       ...(await projectChoices()),
       ...result,
@@ -142,10 +158,20 @@ export function createServer(
     async (input) => {
       if (input.issueID && !input.projectID) throw new Error("Supply projectID when opening a specific issue.")
       if (input.projectID && input.issueID) await showIssue(store.get(input.projectID).directory, input.issueID)
+      if (!input.projectID) return response({ ...(await projectChoices()), board: null })
+      const result = await transfers.start(async (signal) => ({
+        ...(await snapshot(input.projectID, true, signal)),
+        ...(input.issueID ? { selectedIssueID: input.issueID } : {}),
+      }))
+      // The host entrypoint only needs a reference. Encoded pages are widget-only.
       return response(
-        input.projectID
-          ? { ...(await snapshot(input.projectID, true)), ...(input.issueID ? { selectedIssueID: input.issueID } : {}) }
-          : { ...(await projectChoices()), board: null },
+        "transferID" in result
+          ? {
+              transferID: result.transferID,
+              waiting: true,
+              ...(input.issueID ? { selectedIssueID: input.issueID } : {}),
+            }
+          : result,
       )
     },
   )
@@ -165,15 +191,52 @@ export function createServer(
     },
   )
 
+  registerAppTool(
+    server,
+    "board_transfer",
+    {
+      title: "Read a board load",
+      description: "Read a page of an in-progress board load or release it.",
+      inputSchema: {
+        transferID: z.string().uuid(),
+        page: z.number().int().nonnegative().default(0),
+        release: z.boolean().optional(),
+      },
+      _meta: { ui: { visibility: ["app"] } },
+      annotations: readOnly,
+    },
+    async (input) => {
+      if (input.release) {
+        transfers.drop(input.transferID)
+        return response({ released: true })
+      }
+      return response(await transfers.page(input.transferID, input.page))
+    },
+  )
+
   server.registerTool(
     "board_read",
     {
       title: "Read the project board",
       description: "Reload the connected project's board without opening another view.",
-      inputSchema: { projectID: projectID.optional() },
+      inputSchema: {
+        projectID: projectID.optional(),
+        paged: z.boolean().optional(),
+        knownRevision: z.string().optional(),
+      },
       annotations: readOnly,
     },
-    async (input) => response(await snapshot(input.projectID, !input.projectID)),
+    async (input) =>
+      response(
+        input.paged
+          ? await transfers.start(async (signal) => {
+              const value = await snapshot(input.projectID, !input.projectID, signal)
+              return input.knownRevision && value.board?.revision === input.knownRevision
+                ? { unchanged: true, generatedAt: value.board.generatedAt }
+                : value
+            })
+          : await snapshot(input.projectID, !input.projectID),
+      ),
   )
 
   server.registerTool(
@@ -228,12 +291,16 @@ export function createServer(
       title: "Connect a local project",
       description:
         "Connect an absolute local folder selected by the user. The folder must already have a .beads tracker. Persists the connection for the desktop plugin.",
-      inputSchema: { directory: z.string().min(1).max(4096) },
+      inputSchema: { directory: z.string().min(1).max(4096), paged: z.boolean().optional() },
       annotations: write,
     },
     async (input) => {
       const project = await store.connect(input.directory)
-      return response(await snapshot(project.id))
+      return response(
+        input.paged
+          ? await transfers.start((signal) => snapshot(project.id, false, signal))
+          : await snapshot(project.id),
+      )
     },
   )
 
@@ -422,7 +489,7 @@ export function createServer(
       title: "Delete a project issue",
       description:
         "Permanently delete one issue after the user confirms in the app. Removes its dependency links and local presentation/activity records; never cascades to other issues. Returns a refreshed board.",
-      inputSchema: { projectID, issueID: identity, confirmed: z.literal(true) },
+      inputSchema: { projectID, issueID: identity, confirmed: z.literal(true), paged: z.boolean().optional() },
       annotations: { ...write, destructiveHint: true },
       _meta: { ui: { visibility: ["app"] } },
     },
@@ -431,7 +498,11 @@ export function createServer(
       await showIssue(project.directory, input.issueID)
       await runBd(project.directory, ["delete", input.issueID, "--force"])
       store.removeIssue(project.id, input.issueID)
-      return response(await snapshot(project.id, true))
+      return response(
+        input.paged
+          ? await transfers.start((signal) => snapshot(project.id, true, signal))
+          : await snapshot(project.id, true),
+      )
     },
   )
 
@@ -444,6 +515,7 @@ export function createServer(
       inputSchema: {
         projectID,
         issueID: identity,
+        paged: z.boolean().optional(),
         dependsOnID: identity,
         action: z.enum(["add", "remove"]),
       },
@@ -451,7 +523,11 @@ export function createServer(
     },
     async (input) => {
       await runBd(store.get(input.projectID).directory, ["dep", input.action, input.issueID, input.dependsOnID])
-      return response(await snapshot(input.projectID))
+      return response(
+        input.paged
+          ? await transfers.start((signal) => snapshot(input.projectID, false, signal))
+          : await snapshot(input.projectID),
+      )
     },
   )
 

@@ -30,7 +30,7 @@ export function IssueFilters(props: FilterProps) {
   )
   const epics = useMemo(
     () =>
-      props.cards
+      (open ? props.cards : [])
         .filter((card) => card.issue.raw.issue_type === "epic")
         .map((card) => {
           const members = epicMembers(props.board, card.issue.id)
@@ -42,7 +42,7 @@ export function IssueFilters(props: FilterProps) {
             total: work.length,
           }
         }),
-    [props.cards, props.board],
+    [props.cards, props.board, open],
   )
   const labels = activeLabels(props)
   const types = [

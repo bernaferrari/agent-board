@@ -8,6 +8,8 @@ The React workspace uses OpenAI's theme styles and controls, shadcn's Base UI se
 
 Fullscreen keeps a 440 × 128 pixel area clear at the bottom right for the host's floating composer while retaining usable space on the left. Narrow panels reserve the bottom across the full width. Larger host-reported bottom insets increase clearance live; top and side insets also apply. Menus and selects stay within the same safe area, and the graph overview and floating feedback sit on the left. The installed MCP Apps SDK exposes safe-area insets, but no composer rectangle, so actual native composer sizes still require host verification.
 
+Large boards show progress in the project picker while you browse. Choosing another project cancels the previous load and opens your latest selection. AgentBoard transfers their data in compressed pages and checks Dolt’s working-set revision before reusing a large board. For an embedded tracker it looks for a compatible Beads executable on the desktop PATH. Existing server trackers use the configured PATH executable.
+
 ## Install locally
 
 Requires Bun 1.3.13 or newer, Beads 0.62 or newer with its Dolt runtime, and ChatGPT desktop in a local execution environment.
@@ -29,7 +31,7 @@ For a private portable archive:
 bun run package
 ```
 
-This writes `releases/agent-board-0.1.29.zip`, including the bundled server, self-contained HTML, manifests, icon, license and workflow skills. The archive needs no dependency installation after extraction; Bun and Beads remain host prerequisites. Use the local plugin installation flow for stdio packages. Account upload by itself cannot provide a local runtime to web or mobile clients.
+This writes `releases/agent-board-0.1.31.zip`, including the bundled server, self-contained HTML, manifests, icon, license and workflow skills. The archive needs no dependency installation after extraction; Bun and Beads remain host prerequisites. Use the local plugin installation flow for stdio packages. Account upload by itself cannot provide a local runtime to web or mobile clients.
 
 ## Work with a project
 

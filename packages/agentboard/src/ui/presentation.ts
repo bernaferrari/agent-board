@@ -86,22 +86,24 @@ export function filterCards(
   members?: Set<string>,
   workflow = "all",
 ) {
+  const needle = query.trim().toLowerCase()
   return cards
     .filter(
       (card) =>
-        [
-          card.issue.id,
-          card.issue.title,
-          card.issue.description,
-          card.issue.status,
-          statusLabel(card),
-          card.issue.raw.notes,
-          ...(card.issue.labels ?? []),
-        ]
-          .filter(Boolean)
-          .join(" ")
-          .toLowerCase()
-          .includes(query.trim().toLowerCase()) &&
+        (!needle ||
+          [
+            card.issue.id,
+            card.issue.title,
+            card.issue.description,
+            card.issue.status,
+            statusLabel(card),
+            card.issue.raw.notes,
+            ...(card.issue.labels ?? []),
+          ]
+            .filter(Boolean)
+            .join(" ")
+            .toLowerCase()
+            .includes(needle)) &&
         (type === "all" || (String(card.issue.raw.issue_type ?? "") || "unspecified") === type) &&
         (!hideDone || card.column !== "closed") &&
         matchesWorkflow(card, workflow) &&

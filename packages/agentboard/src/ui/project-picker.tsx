@@ -24,6 +24,7 @@ import { CheckField } from "./controls"
 export function ProjectPicker(props: {
   compact?: boolean
   snapshot: Snapshot
+  loading?: { message: string; cancel: () => void }
   busy: boolean
   error: string
   onClose: () => void
@@ -41,6 +42,7 @@ export function ProjectPicker(props: {
   const [choosing, setChoosing] = useState(false)
   const [dragging, setDragging] = useState(false)
   const pending = props.busy || choosing
+  const selectionLocked = choosing || (props.busy && !props.loading)
   const searchInput = useRef<HTMLInputElement>(null)
   const folderInput = useRef<HTMLInputElement>(null)
   const projectList = useRef<HTMLDivElement>(null)
@@ -60,6 +62,7 @@ export function ProjectPicker(props: {
     project: { directory: string; id?: string; name?: string; tracker?: TrackerStatus },
     manual = false,
   ) => {
+    if (selectionLocked || (props.loading && opening === project.directory)) return
     setManual(manual)
     setOpening(project.directory)
     if (project.tracker === "missing" || project.tracker === "unavailable")
@@ -92,7 +95,7 @@ export function ProjectPicker(props: {
       aria-labelledby="projects-heading"
     >
       {props.snapshot.board && !props.compact && (
-        <ActionButton variant="ghost" size="lg" disabled={pending} onClick={props.onClose}>
+        <ActionButton variant="ghost" size="lg" disabled={selectionLocked} onClick={props.onClose}>
           <ArrowLeft />
           Back to board
         </ActionButton>
@@ -139,16 +142,25 @@ export function ProjectPicker(props: {
               event.preventDefault()
               setQuery("")
             }
-            if (event.key === "ArrowDown" && !pending) {
+            if (event.key === "ArrowDown" && !selectionLocked) {
               event.preventDefault()
               projectList.current?.querySelector<HTMLButtonElement>(".project-choice:not(:disabled)")?.focus()
             }
-            if (event.key !== "Enter" || !query.trim() || filtered.length !== 1 || pending) return
+            if (event.key !== "Enter" || !query.trim() || filtered.length !== 1 || selectionLocked) return
             event.preventDefault()
             open(filtered[0])
           }}
         />
       </div>
+      {props.loading && (
+        <div className="project-loading">
+          <span className="load-spinner" aria-hidden="true" />
+          <span role="status">{props.loading.message}</span>
+          <ActionButton size="sm" variant="ghost" onClick={props.loading.cancel}>
+            Cancel
+          </ActionButton>
+        </div>
+      )}
       {!manual && <Feedback error={props.error} />}
       <div className="result-summary">
         <span>
@@ -208,7 +220,8 @@ export function ProjectPicker(props: {
           <div role="listitem" key={project.directory}>
             <button
               className="project-choice"
-              disabled={pending}
+              disabled={selectionLocked || (!!props.loading && opening === project.directory)}
+              aria-busy={!!props.loading && opening === project.directory}
               title={project.directory}
               aria-label={`${projectAction(project.tracker)} for ${project.name}`}
               aria-current={project.id && props.snapshot.board?.project.id === project.id ? "page" : undefined}
@@ -248,9 +261,9 @@ export function ProjectPicker(props: {
                 <small>{project.directory}</small>
               </span>
               <span
-                className={`project-state ${project.tracker === "unavailable" ? "unavailable" : ""} ${project.tracker === "present" && project.id !== props.snapshot.board?.project.id && !pending ? "project-ready" : ""}`}
+                className={`project-state ${project.tracker === "unavailable" ? "unavailable" : ""} ${project.tracker === "present" && project.id !== props.snapshot.board?.project.id && !selectionLocked && !(props.loading && opening === project.directory) ? "project-ready" : ""}`}
               >
-                {pending && opening === project.directory ? (
+                {props.loading && opening === project.directory ? (
                   "Opening…"
                 ) : project.id && props.snapshot.board?.project.id === project.id ? (
                   "Current board"

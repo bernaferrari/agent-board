@@ -82,6 +82,7 @@ function Workspace() {
   const searchInput = useRef<HTMLInputElement>(null)
   const toolbar = useRef<HTMLElement>(null)
   const boardViewport = useRef<HTMLElement>(null)
+  const projectLoad = useRef<AbortController | undefined>(undefined)
   const request = useRef({ revision: 0, busy: false, polling: false })
   const hostNavigation = useRef({ link: "", context: "" })
   const publishedContext = useRef("")
@@ -139,15 +140,16 @@ function Workspace() {
     if (request.current.busy) return false
     const active = document.activeElement
     request.current.busy = true
-    request.current.revision += 1
+    const revision = ++request.current.revision
     setBusy(label)
     clearFeedback()
     const success = await action()
       .then(() => true)
       .catch((cause: unknown) => {
-        setError(cause instanceof Error ? cause.message : String(cause))
+        if (revision === request.current.revision) setError(cause instanceof Error ? cause.message : String(cause))
         return false
       })
+    if (revision !== request.current.revision) return false
     request.current.busy = false
     setBusy("")
     requestAnimationFrame(() => {
@@ -173,35 +175,52 @@ function Workspace() {
     accept(await call<Snapshot>("board_read", { projectID: current.current.snapshot.board.project.id }))
   }
   const start = async () => {
-    let discovering = false
     let receivedBoard = false
+    const opened = (value: Snapshot) => {
+      accept(value)
+      if (value.board) {
+        receivedBoard = true
+        setChoosing(false)
+        setSort(value.board.layout?.cards.length ? "manual" : "priority")
+        setSelected(value.selectedIssueID)
+      }
+    }
     await connect(
       (value) => {
-        if ((!request.current.busy || discovering) && !current.current.deleting) {
-          accept(value)
-          if (value.board) {
-            receivedBoard = true
-            setChoosing(false)
-            setSort(value.board.layout?.cards.length ? "manual" : "priority")
-            if (value.selectedIssueID) setSelected(value.selectedIssueID)
-          }
-        }
+        if (!request.current.busy && !current.current.deleting) opened(value)
       },
       (message) => {
         setError(message)
         setLoaded(true)
       },
+      (read) => {
+        if (request.current.busy || current.current.deleting) return
+        receivedBoard = true
+        const controller = new AbortController()
+        projectLoad.current = controller
+        void perform("Opening linked board…", async () => {
+          const value = await read({
+            signal: controller.signal,
+            progress: (message) => !controller.signal.aborted && setBusy(message),
+          })
+          controller.signal.throwIfAborted()
+          opened(value)
+        }).finally(() => {
+          if (projectLoad.current === controller) projectLoad.current = undefined
+          setLoaded(true)
+        })
+      },
     )
     setReady(true)
     if (
-      !receivedBoard &&
+      (!receivedBoard || projectLoad.current) &&
       !current.current.snapshot.projects.length &&
       !current.current.snapshot.suggestions.length &&
       !current.current.snapshot.board
     ) {
-      discovering = true
-      await perform("Loading projects…", refresh)
-      discovering = false
+      await refresh().catch((cause: unknown) => {
+        if (!receivedBoard) throw cause
+      })
     }
     setLoaded(true)
   }
@@ -276,7 +295,10 @@ function Workspace() {
         return
       const revision = request.current.revision
       request.current.polling = true
-      void call<Snapshot>("board_read", { projectID: state.snapshot.board.project.id })
+      void call<Snapshot | { unchanged: true; generatedAt: number }>("board_read", {
+        projectID: state.snapshot.board.project.id,
+        knownRevision: state.snapshot.board.revision,
+      })
         .then((value) => {
           // A read that began before a user action must never overwrite its result.
           if (
@@ -285,7 +307,13 @@ function Workspace() {
             !current.current.choosing &&
             !current.current.modal
           )
-            accept(value)
+            if ("unchanged" in value) {
+              setSnapshot((previous) =>
+                previous.board
+                  ? { ...previous, board: { ...previous.board, generatedAt: value.generatedAt } }
+                  : previous,
+              )
+            } else accept(value)
         })
         .catch((cause: unknown) => {
           if (revision === request.current.revision) setError(cause instanceof Error ? cause.message : String(cause))
@@ -455,13 +483,30 @@ function Workspace() {
       setSort("manual")
     })
   }
+  const cancelProjectLoad = () => {
+    if (!projectLoad.current) return
+    projectLoad.current.abort()
+    projectLoad.current = undefined
+    request.current.revision += 1
+    request.current.busy = false
+    setBusy("")
+  }
   const chooseProject = async (directory: string, projectID?: string) => {
     if (draft?.issueID) closeDraft(true)
-    await perform("Opening board…", async () => {
+    cancelProjectLoad()
+    if (request.current.busy) return
+    const controller = new AbortController()
+    projectLoad.current = controller
+    const name =
+      snapshot.projects.find((project) => project.id === projectID)?.name ??
+      directory.split(/[\\/]/).filter(Boolean).at(-1) ??
+      "board"
+    await perform(`Opening ${name}…`, async () => {
       if (!projectID) {
         const project = await call<{ directory: string; name: string; tracker: TrackerStatus }>("project_inspect", {
           directory,
         })
+        controller.signal.throwIfAborted()
         if (project.tracker === "missing" || project.tracker === "unavailable") {
           setSetup(project)
           return
@@ -470,7 +515,9 @@ function Workspace() {
       const value = await call<Snapshot>(
         projectID ? "board_read" : "project_connect",
         projectID ? { projectID } : { directory },
+        { signal: controller.signal, progress: (value) => !controller.signal.aborted && setBusy(`${name} · ${value}`) },
       )
+      controller.signal.throwIfAborted()
       accept(value)
       clearFilters()
       setSort(value.board?.layout?.cards.length ? "manual" : "priority")
@@ -478,6 +525,7 @@ function Workspace() {
       setShowProjects(false)
       setSelected(undefined)
     })
+    if (projectLoad.current === controller) projectLoad.current = undefined
   }
   const openChat = (issueID: string, intent: "work" | "discuss" = "discuss") =>
     void perform("Sending to ChatGPT…", async () => {
@@ -604,7 +652,13 @@ function Workspace() {
       {visibleBoard && (
         <header ref={toolbar} className="toolbar">
           <div className="board-context">
-            <Popover.Root open={showProjects} onOpenChange={setShowProjects}>
+            <Popover.Root
+              open={showProjects}
+              onOpenChange={(open) => {
+                if (!open) cancelProjectLoad()
+                setShowProjects(open)
+              }}
+            >
               <Popover.Trigger
                 render={
                   <ActionButton
@@ -626,11 +680,13 @@ function Workspace() {
                       compact
                       snapshot={snapshot}
                       busy={!!busy}
+                      loading={projectLoad.current && busy ? { message: busy, cancel: cancelProjectLoad } : undefined}
                       error={error}
                       onClose={() => setShowProjects(false)}
                       onConnect={(directory) => void chooseProject(directory)}
                       onSelect={(id) => void chooseProject("", id)}
                       onSetup={(project) => {
+                        cancelProjectLoad()
                         setShowProjects(false)
                         clearFeedback()
                         setSetup(project)
@@ -756,14 +812,17 @@ function Workspace() {
         <ProjectPicker
           snapshot={snapshot}
           busy={!!busy}
+          loading={projectLoad.current && busy ? { message: busy, cancel: cancelProjectLoad } : undefined}
           error={modal ? "" : error}
           onClose={() => {
+            cancelProjectLoad()
             clearFeedback()
             setChoosing(false)
           }}
           onConnect={(directory) => void chooseProject(directory)}
           onSelect={(id) => void chooseProject("", id)}
           onSetup={(project) => {
+            cancelProjectLoad()
             clearFeedback()
             setSetup(project)
           }}
@@ -1264,9 +1323,15 @@ function Workspace() {
           <Feedback notice={notice} onDismiss={() => setNotice("")} />
         </div>
       )}
-      {busy && (
+      {busy && !(projectLoad.current && loaded && (choosing || !board || showProjects)) && (
         <div className="operation-status" role="status">
+          <span className="load-spinner" aria-hidden="true" />
           {busy}
+          {projectLoad.current && (
+            <ActionButton variant="ghost" size="sm" onClick={cancelProjectLoad}>
+              Cancel
+            </ActionButton>
+          )}
         </div>
       )}
     </main>

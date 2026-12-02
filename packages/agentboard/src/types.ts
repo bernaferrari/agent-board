@@ -34,6 +34,7 @@ export const BoardLayout = z.object({
 })
 export type BoardLayout = z.infer<typeof BoardLayout>
 export type AgentBoardBoard = {
+  revision?: string
   layout?: BoardLayout
   project: Project
   generatedAt: number
