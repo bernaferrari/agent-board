@@ -28,18 +28,28 @@ export type TrackerStatus = z.infer<typeof TrackerStatus>
 export type Project = { id: string; name: string; directory: string; tracker?: TrackerStatus }
 export type ProjectSuggestion = { name: string; directory: string; tracker?: TrackerStatus }
 export type Position = { issueID: string; x: number; y: number }
+export const BoardLayout = z.object({
+  columns: z.array(z.enum(["blocked", "open", "in_progress", "needs_review", "closed", "deferred", "other"])).max(7),
+  cards: z.array(z.string().min(1).max(200)).max(50000),
+})
+export type BoardLayout = z.infer<typeof BoardLayout>
 export type AgentBoardBoard = {
+  layout?: BoardLayout
   project: Project
   generatedAt: number
   columns: { id: AgentBoardColumnID; title: string; cards: AgentBoardCard[] }[]
   graph: { dependencies: AgentBoardDependency[]; positions: Position[] }
 }
 export type Snapshot = {
+  writeCommitted?: boolean
   projects: Project[]
   suggestions: ProjectSuggestion[]
   board: AgentBoardBoard | null
   problem?: string
   projectProblem?: string
+  createdIssueID?: string
+  selectedIssueID?: string
+  folderPickerAvailable?: boolean
 }
 export const COLUMN_TITLES = {
   open: "Open",

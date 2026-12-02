@@ -1,0 +1,54 @@
+.composer-labels .composer-label-input {
+  min-width: 140px;
+  padding: 4px 8px;
+  border: 1px solid var(--board-line);
+  border-radius: 6px;
+  background: var(--board-bg);
+  color: var(--board-text);
+  outline: none;
+}
+.composer-label-input:focus-visible {
+  outline: 2px solid var(--board-text);
+  outline-offset: 2px;
+}
+.composer-label-input::placeholder {
+  color: var(--board-muted);
+}
+.label-suggestions-positioner {
+  z-index: 60;
+}
+.label-suggestions-positioner[data-empty] {
+  display: none;
+}
+.label-suggestions-popup {
+  width: max(200px, var(--anchor-width));
+  max-width: min(320px, var(--available-width));
+  max-height: var(--available-height);
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--board-line);
+  border-radius: 8px;
+  background: var(--board-bg);
+  color: var(--board-text);
+  box-shadow: var(--shadow);
+}
+.label-suggestion {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.label-suggestion svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--board-muted);
+}
+.label-suggestion[data-highlighted] {
+  background: var(--board-surface);
+}

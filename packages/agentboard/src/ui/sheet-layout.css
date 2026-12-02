@@ -1,0 +1,109 @@
+.modal.details-modal .sheet-header {
+  padding: 16px 20px;
+  gap: 12px;
+  border-bottom: 0;
+}
+.modal.details-modal .sheet-heading-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+.modal.details-modal .sheet-heading-row > p {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 16px;
+}
+.modal.details-modal .sheet-heading-row > p > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.modal.details-modal .sheet-heading-actions {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 4px;
+}
+.modal.details-modal .sheet-heading-actions > [data-slot="button"] {
+  width: 40px;
+  height: 40px;
+}
+.modal.details-modal .sheet-heading-actions .sheet-actions [data-slot="button"] {
+  min-width: 40px;
+  min-height: 40px;
+}
+.modal.details-modal .sheet-header > h2 {
+  margin: 0;
+  padding: 0;
+  font-size: 18px;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+.modal.details-modal .sheet-summary {
+  padding: 0 20px 12px;
+  gap: 6px;
+  border-bottom: 0;
+}
+.modal.details-modal .sheet-summary .sheet-status {
+  gap: 0;
+}
+.modal.details-modal .sheet-summary .sheet-status > label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+.modal.details-modal .sheet-summary [data-slot="select-trigger"] {
+  min-height: 32px;
+  padding: 4px 6px;
+}
+.modal.details-modal .modal-body {
+  padding-top: 16px;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable both-edges;
+}
+.modal.details-modal > .sheet-tabs {
+  flex: none;
+  position: static;
+  margin: 0;
+  padding: 8px 12px;
+}
+.modal.details-modal .issue-description > h3 {
+  margin: 0 0 8px;
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--board-muted);
+}
+.modal.details-modal .sheet-content [role="tabpanel"] > .issue-description {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.modal.details-modal .sheet-content .tags + .issue-description {
+  margin-top: 12px;
+}
+@media (pointer: coarse) {
+  .modal.details-modal .sheet-heading-actions > [data-slot="button"],
+  .modal.details-modal .sheet-heading-actions .sheet-actions [data-slot="button"],
+  .modal.details-modal .sheet-summary [data-slot="select-trigger"] {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

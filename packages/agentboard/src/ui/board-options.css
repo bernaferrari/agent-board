@@ -1,0 +1,132 @@
+.board-options {
+  width: 264px;
+  max-width: calc(100vw - 24px);
+  padding: 12px;
+  border: 1px solid var(--board-line);
+  border-radius: 12px;
+  max-height: var(--available-height, 70dvh);
+  overflow-y: auto;
+  background: var(--color-surface-elevated, var(--board-bg));
+  color: var(--board-text);
+  box-shadow: var(--shadow);
+}
+.board-options h2 {
+  margin: 0 0 12px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.board-sort {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  font-size: 13px;
+}
+.board-sort label {
+  color: var(--board-muted);
+}
+.board-options .board-preview-toggle {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 6px;
+  font-size: 13px;
+}
+.board-options-actions {
+  margin: 8px -4px 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--board-line);
+}
+.board-options-actions > button {
+  width: 100%;
+  justify-content: flex-start;
+}
+.board-shortcuts {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 10px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--board-line);
+  color: var(--board-muted);
+  font-size: 11px;
+}
+.board-shortcuts span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.board-shortcuts kbd {
+  min-width: 18px;
+  text-align: center;
+}
+
+/* The original list made the whole row a target. Keep its native button and
+   stretch the pointer target while leaving the status control independent. */
+.issue-list .list-group li {
+  position: relative;
+  gap: 0;
+  padding: 0;
+  min-height: 56px;
+}
+.issue-list .list-group .list-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  align-self: stretch;
+  padding: 10px 12px;
+}
+.issue-list .list-title::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.issue-list .list-title:hover strong {
+  text-decoration: none;
+}
+.issue-list .list-content {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+}
+.issue-list .list-content > .issue-id {
+  flex: 0 1 100px;
+  white-space: nowrap;
+}
+.issue-list .list-title > .issue-badges {
+  flex: none;
+}
+.issue-list .list-group li > [data-slot="select-trigger"] {
+  position: relative;
+  z-index: 1;
+  margin-right: 12px;
+}
+@container (max-width: 560px) {
+  .issue-list .list-group li {
+    display: flex;
+  }
+  .issue-list .list-group .list-title {
+    display: grid;
+    gap: 5px;
+    padding: 10px 12px;
+  }
+  .issue-list .list-content > .issue-id {
+    display: none;
+  }
+  .issue-list .list-title > .issue-badges {
+    justify-self: start;
+  }
+  .issue-list .list-summary strong {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow: hidden;
+  }
+  .issue-list .list-group li > .compact-status[data-slot="select-trigger"] {
+    width: 110px;
+  }
+}

@@ -1,0 +1,311 @@
+.graph-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--board-line);
+  background: var(--board-bg);
+}
+.graph-scope-picker {
+  flex: 0 0 148px;
+  min-width: 0;
+}
+.graph-scope-picker [data-slot="select-trigger"] {
+  padding-inline: 8px;
+  font-size: 12px;
+}
+.graph-filter-label {
+  padding-inline: 8px;
+  font-size: 12px;
+}
+.graph-count {
+  color: var(--board-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.graph-control-group {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  margin-left: auto;
+}
+.graph-control-group > button {
+  flex: 0 0 auto;
+}
+.graph-control-group output {
+  min-width: 42px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.graph-settings {
+  display: grid;
+  gap: 8px;
+  width: min(256px, calc(100vw - 32px));
+  padding: 12px;
+  border: 1px solid var(--board-line);
+  border-radius: 10px;
+  background: var(--color-surface-elevated, var(--board-bg));
+  box-shadow: var(--shadow);
+}
+.graph-settings > h2:first-child {
+  font-size: 13px;
+  font-weight: 500;
+}
+.graph-settings > h2:not(:first-child) {
+  margin-top: 4px;
+  color: var(--board-muted);
+  font-size: 12px;
+}
+.graph-settings > button {
+  justify-content: flex-start;
+}
+.graph-settings p {
+  color: var(--board-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.graph-view .graph-scroll {
+  cursor: grab;
+  touch-action: none;
+}
+.graph-view .graph-scroll.is-empty {
+  overflow: hidden;
+  cursor: default;
+}
+.graph-scroll.is-empty .graph-canvas {
+  display: none;
+}
+.graph-node-group {
+  position: absolute;
+  width: 276px;
+  height: 144px;
+}
+.graph-space {
+  position: relative;
+  overflow: clip;
+}
+.graph-space > .graph-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+.graph-view .graph-edges > path {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.graph-view .graph-edges > path.edge-critical {
+  color: var(--board-text);
+  stroke-width: 1.75;
+}
+.graph-view .graph-edges > path.edge-active {
+  color: var(--board-text);
+  stroke-width: 2.5;
+}
+.graph-view .graph-minimap line.edge-critical {
+  stroke: var(--issue-red);
+  stroke-width: 1.4;
+  opacity: 0.72;
+}
+.graph-view .graph-minimap line.edge-active {
+  stroke: var(--board-text);
+  stroke-width: 2;
+  opacity: 1;
+}
+.graph-view .graph-minimap line.graph-dim {
+  opacity: 0.28;
+}
+.graph-status-count {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.graph-node-group .graph-node {
+  inset: 0;
+}
+.graph-node-group .graph-node.is-focused {
+  border-color: var(--board-text);
+}
+.graph-node.has-chat .graph-node-footer {
+  padding-right: 58px;
+}
+.graph-node-group .graph-node-chat {
+  position: absolute;
+  right: 8px;
+  bottom: 7px;
+  min-width: 56px;
+  height: 28px;
+  font-size: 11px;
+  background: var(--board-bg);
+}
+.graph-node-group .graph-node-chat svg {
+  width: 12px;
+  height: 12px;
+}
+.graph-node-group:has(.graph-dim) .graph-node-chat {
+  opacity: 0.35;
+}
+.graph-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+}
+.graph-empty strong {
+  font-size: 14px;
+  font-weight: 500;
+}
+.graph-empty p {
+  max-width: 280px;
+  color: var(--board-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.graph-view .graph-scroll[data-panning],
+.graph-view .graph-minimap[data-panning] {
+  cursor: grabbing;
+}
+.graph-view .graph-minimap {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.graph-view .graph-minimap .map-window {
+  fill: color-mix(in srgb, var(--board-text) 7%, transparent);
+}
+.graph-view .graph-minimap .map-node {
+  fill: var(--map-node-color, var(--board-muted));
+  opacity: 1;
+  stroke: transparent;
+}
+.graph-view .graph-minimap .map-node.graph-dim {
+  opacity: 0.35;
+}
+.graph-view .graph-minimap .map-node.map-selected {
+  stroke: var(--board-text);
+  opacity: 1;
+}
+.graph-minimap .map-in_progress,
+.graph-status-legend .map-in_progress {
+  --map-node-color: var(--issue-blue);
+}
+.graph-minimap .map-needs_review,
+.graph-status-legend .map-needs_review {
+  --map-node-color: var(--issue-amber);
+}
+.graph-minimap .map-closed,
+.graph-status-legend .map-closed {
+  --map-node-color: var(--issue-green);
+}
+.graph-minimap .map-blocked,
+.graph-status-legend .map-blocked {
+  --map-node-color: var(--issue-red);
+}
+.graph-minimap .map-deferred,
+.graph-status-legend .map-deferred {
+  --map-node-color: var(--issue-slate);
+}
+.graph-status-legend {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 12px;
+  font-size: 12px;
+}
+.graph-status-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.graph-status-legend .map-status {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--map-node-color, var(--board-muted));
+}
+.graph-view .graph-node,
+.graph-view .graph-node-chat,
+.graph-view .graph-edges > path,
+.graph-view .graph-minimap .map-node {
+  transition: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .graph-view[data-highlight-input="pointer"] .graph-node,
+  .graph-view[data-highlight-input="pointer"] .graph-node-chat,
+  .graph-view[data-highlight-input="pointer"] .graph-edges > path,
+  .graph-view[data-highlight-input="pointer"] .graph-minimap .map-node {
+    transition: opacity 120ms cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .graph-view[data-highlight-input="pointer"] .graph-node,
+  .graph-view[data-highlight-input="pointer"] .graph-node-chat,
+  .graph-view[data-highlight-input="pointer"] .graph-edges > path,
+  .graph-view[data-highlight-input="pointer"] .graph-minimap .map-node {
+    transition: none;
+  }
+}
+@container (max-width: 620px) {
+  .graph-count {
+    display: none;
+  }
+}
+@container (max-width: 360px) {
+  .graph-toolbar {
+    gap: 4px;
+    padding-inline: 4px;
+  }
+  .graph-scope-picker {
+    flex-basis: 136px;
+  }
+  .graph-control-group .graph-zoom-value {
+    display: none;
+  }
+  .graph-control-group > button {
+    width: 32px;
+    height: 36px;
+  }
+}
+@media (max-width: 600px) {
+  .graph-view .graph-minimap {
+    display: block;
+    left: 8px;
+    bottom: 8px;
+    padding: 6px;
+  }
+  .graph-view .graph-minimap svg {
+    width: 120px;
+    height: auto;
+  }
+}
+@media (max-width: 380px) {
+  .graph-view .graph-minimap {
+    display: none;
+  }
+}
+@media (pointer: coarse) {
+  .graph-node-group .graph-node-chat {
+    min-height: 44px;
+    height: 44px;
+    right: 4px;
+    bottom: 4px;
+  }
+  .graph-node.has-chat .graph-node-footer {
+    min-height: 32px;
+    padding-right: 64px;
+  }
+  .graph-node.has-chat > strong {
+    -webkit-line-clamp: 2;
+  }
+  .graph-control-group > button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .graph-toolbar {
+    flex-wrap: wrap;
+  }
+}

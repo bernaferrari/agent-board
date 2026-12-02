@@ -26,12 +26,24 @@ export function projectBoard(project: Project, issues: BeadsIssue[], positions: 
             description: issue.description,
             priority: issue.priority,
             labels: issue.labels,
-            blocked: issue.status === "blocked" || blocked.has(issue.id),
+            blocked: issue.status !== "closed" && (issue.status === "blocked" || blocked.has(issue.id)),
             // Carry drawer metadata without duplicating descriptions and graph edges.
             // issue_context still returns the complete freshly read Beads issue.
             raw: Object.fromEntries(
               Object.entries(issue.raw).filter(([key]) =>
-                ["issue_type", "notes", "created_at", "updated_at", "closed_at", "assignee", "owner"].includes(key),
+                [
+                  "issue_type",
+                  "notes",
+                  "created_at",
+                  "updated_at",
+                  "closed_at",
+                  "close_reason",
+                  "acceptance_criteria",
+                  "design",
+                  "assignee",
+                  "defer_until",
+                  "owner",
+                ].includes(key),
               ),
             ),
           },

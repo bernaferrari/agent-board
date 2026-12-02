@@ -1,0 +1,84 @@
+:root {
+  --issue-red: oklch(0.48 0.14 25);
+  --issue-amber: oklch(0.48 0.09 55);
+  --issue-gold: oklch(0.48 0.09 85);
+  --issue-blue: oklch(0.48 0.12 255);
+  --issue-purple: oklch(0.48 0.13 300);
+  --issue-teal: oklch(0.48 0.075 185);
+  --issue-slate: oklch(0.48 0.025 255);
+  --issue-green: oklch(0.48 0.095 145);
+}
+:root[data-theme="dark"] {
+  --issue-red: oklch(0.78 0.115 25);
+  --issue-amber: oklch(0.8 0.1 55);
+  --issue-gold: oklch(0.8 0.1 85);
+  --issue-blue: oklch(0.8 0.1 255);
+  --issue-purple: oklch(0.8 0.1 300);
+  --issue-teal: oklch(0.8 0.065 185);
+  --issue-slate: oklch(0.78 0.025 255);
+  --issue-green: oklch(0.8 0.08 145);
+}
+.issue-badges .priority-0,
+.issue-badges .type-bug {
+  --issue-badge-tone: var(--issue-red);
+}
+.issue-badges .priority-1 {
+  --issue-badge-tone: var(--issue-amber);
+}
+.issue-badges .priority-2 {
+  --issue-badge-tone: var(--issue-gold);
+}
+.issue-badges .priority-3,
+.issue-badges .type-task {
+  --issue-badge-tone: var(--issue-blue);
+}
+.issue-badges .priority-4,
+.issue-badges .type-chore {
+  --issue-badge-tone: var(--issue-slate);
+}
+.issue-badges .type-epic {
+  --issue-badge-tone: var(--issue-purple);
+}
+.issue-badges .type-feature {
+  --issue-badge-tone: var(--issue-green);
+}
+.issue-badges .type-decision {
+  --issue-badge-tone: var(--issue-teal);
+}
+.issue-badges .type-badge[class*="type-"],
+.issue-badges .priority-badge[class*="priority-"] {
+  color: var(--issue-badge-tone, var(--issue-slate));
+  background: color-mix(in oklch, var(--issue-badge-tone, var(--issue-slate)) 8%, var(--board-bg));
+  border: 1px solid color-mix(in oklch, var(--issue-badge-tone, var(--issue-slate)) 24%, var(--board-bg));
+  min-height: 20px;
+  padding: 1px 6px;
+  line-height: 16px;
+}
+.issue-badges .type-badge {
+  border-radius: 999px;
+}
+.issue-badges .priority-badge {
+  border-radius: 5px;
+  font-family: var(--font-mono);
+}
+.issue-badges .type-badge svg {
+  flex: 0 0 auto;
+  color: currentColor;
+}
+.issue-badges.issue-marker {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+}
+.issue-marker .type-badge {
+  padding-inline: 3px;
+  border-radius: 5px;
+}
+.issue-marker .type-badge svg {
+  width: 14px;
+  height: 14px;
+}
+.issue-marker .priority-badge {
+  font-size: 11px;
+}

@@ -1,0 +1,84 @@
+.project-picker .project-folder-drop {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 76px;
+  padding: 14px;
+  margin-top: 12px;
+  border: 1px dashed var(--board-line);
+  border-radius: 10px;
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease;
+}
+.project-picker .project-folder-drop.is-dragging {
+  background: var(--color-surface-secondary);
+  border-color: var(--color-text);
+}
+.project-folder-glyph {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  color: var(--color-text-secondary);
+}
+.project-folder-copy {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+.project-folder-copy strong {
+  font-size: 13px;
+  font-weight: 500;
+}
+.project-folder-copy span {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--color-text-secondary);
+}
+.project-picker .project-manual {
+  border: none;
+  margin-top: 2px;
+}
+.project-picker .project-manual summary {
+  justify-content: flex-start;
+  gap: 6px;
+  min-height: 34px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+.project-picker .project-manual summary svg {
+  width: 14px;
+  height: 14px;
+}
+.project-picker .project-manual .path-form {
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+.project-picker .project-manual .path-form > :first-child {
+  flex-basis: auto;
+}
+.project-picker-compact .project-folder-drop {
+  min-height: 66px;
+  padding: 10px;
+  gap: 8px;
+}
+.project-picker-compact .project-folder-glyph {
+  display: none;
+}
+@media (max-width: 420px) {
+  .project-picker .project-folder-drop {
+    flex-wrap: wrap;
+  }
+  .project-picker .project-folder-copy {
+    flex-basis: calc(100% - 40px);
+  }
+  .project-picker .project-folder-drop button {
+    width: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .project-picker .project-folder-drop {
+    transition: none;
+  }
+}

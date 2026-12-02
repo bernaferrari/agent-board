@@ -1,289 +1,577 @@
-import { createMemo, createSignal, For, onCleanup, Show } from "solid-js"
-import { render } from "solid-js/web"
-import { app, call, connect, extensions, send } from "./bridge"
+import "./style.css"
+import { Popover } from "@base-ui/react/popover"
+import { HostPopoverPositioner } from "./host-layout"
+import { useEffect, useMemo, useRef, useState } from "react"
+import { createRoot } from "react-dom/client"
+import { ActionButton } from "../components/ui/button"
+import { TextInput } from "../components/ui/input"
+import { ViewSwitch } from "./controls"
+import { Picker } from "./controls"
+import { ChevronDown, Copy, FolderPlus, Unlink, Search, Plus, ExternalLink, Pencil, X } from "lucide-react"
+import { app, call, connect, extensions, send, hostSelections, canAttachContext, updateIssueContext } from "./bridge"
+import { ActivityPage, activityLink } from "../activity"
 import { Graph } from "./graph"
-import { IssueComposer, PRIORITIES } from "./issue-composer"
+import { IssueComposer } from "./issue-composer"
+import { IssueDetails } from "./issue-details"
+import { DeleteIssueDialog } from "./issue-delete"
+import { Kanban, IssueList } from "./board-views"
 import { ProjectPicker } from "./project-picker"
+import { Feedback, Modal } from "./modal"
+import { epicMembers, filterCards, selectedCardLimit, TITLES, isDeferred, extraStatus } from "./presentation"
+import { IssueFilters, IssueFilterChips } from "./issue-filters"
+import type { IssueFilterValues } from "./issue-filters"
+import { BoardOptions } from "./board-options"
+import { persistCardMove } from "./board-order"
 import { draftFromDrop } from "./drop"
 import type { IssueDraft } from "./drop"
-import { planningPrompt } from "../prompts"
-import { COLUMN_TITLES, IssueType, Status } from "../types"
-import type { AgentBoardCard, Snapshot } from "../types"
-import "@openai/mcp-extensions/app/styles.css"
-import "./style.css"
+import { planningPrompt, setupPrompt } from "../prompts"
+import { IssueType, REVIEW_LABEL } from "../types"
+import type { BoardLayout, Snapshot, TrackerStatus } from "../types"
+
+const initialLimits = {
+  blocked: 50,
+  open: 50,
+  in_progress: 50,
+  needs_review: 50,
+  closed: 50,
+  deferred: 50,
+  other: 50,
+  list: 100,
+  graph: 200,
+}
 
 function Workspace() {
-  const [snapshot, setSnapshot] = createSignal<Snapshot>({
-    projects: [],
-    suggestions: [],
-    board: null,
-  })
-  const [ready, setReady] = createSignal(false)
-  const [loaded, setLoaded] = createSignal(false)
-  const [busy, setBusy] = createSignal(false)
-  const [error, setError] = createSignal("")
-  const [notice, setNotice] = createSignal("")
-  const [view, setView] = createSignal<"board" | "list" | "graph">("board")
-  const [query, setQuery] = createSignal("")
-  const [type, setType] = createSignal("all")
-  const [selected, setSelected] = createSignal<string>()
-  const [draft, setDraft] = createSignal<IssueDraft>()
-  const [choosingProject, setChoosingProject] = createSignal(false)
-  const [hideClosed, setHideClosed] = createSignal(false)
-  const [sort, setSort] = createSignal("priority")
-  const [limits, setLimits] = createSignal({
-    open: 50,
-    in_progress: 50,
-    needs_review: 50,
-    closed: 50,
-    list: 100,
-    graph: 200,
-  })
-  const [dropColumn, setDropColumn] = createSignal<string>()
-  const [externalDrop, setExternalDrop] = createSignal(false)
-  const [notes, setNotes] = createSignal("")
-  const [dependsOn, setDependsOn] = createSignal("")
-  const [dragID, setDragID] = createSignal<string>()
-  const board = () => snapshot().board
-  const allCards = createMemo(() => board()?.columns.flatMap((column) => column.cards) ?? [])
-  const cards = createMemo(() =>
-    allCards()
-      .filter(
-        (card) =>
-          [card.issue.id, card.issue.title, card.issue.description, ...(card.issue.labels ?? [])]
-            .filter(Boolean)
-            .join(" ")
-            .toLowerCase()
-            .includes(query().trim().toLowerCase()) &&
-          (type() === "all" || card.issue.raw.issue_type === type()) &&
-          (!hideClosed() || card.column !== "closed"),
-      )
-      .sort((a, b) =>
-        sort() === "title"
-          ? a.issue.title.localeCompare(b.issue.title)
-          : sort() === "updated"
-            ? String(b.issue.raw.updated_at ?? "").localeCompare(String(a.issue.raw.updated_at ?? ""))
-            : Number(a.issue.priority ?? 2) - Number(b.issue.priority ?? 2) ||
-              a.issue.title.localeCompare(b.issue.title),
-      ),
-  )
-  const byID = createMemo(() => new Map(allCards().map((item) => [item.issue.id, item])))
-  const filtered = () => !!query().trim() || type() !== "all" || hideClosed()
+  const [snapshot, setSnapshot] = useState<Snapshot>({ projects: [], suggestions: [], board: null })
+  const [ready, setReady] = useState(false)
+  const [loaded, setLoaded] = useState(false)
+  const [busy, setBusy] = useState("")
+  const [error, setError] = useState("")
+  const [notice, setNotice] = useState("")
+  const [view, setView] = useState<"board" | "list" | "graph">("board")
+  const [query, setQuery] = useState("")
+  const [type, setType] = useState("all")
+  const [epic, setEpic] = useState("all")
+  const [sort, setSort] = useState("priority")
+  const [workflow, setWorkflow] = useState("all")
+  const [previews, setPreviews] = useState(false)
+  const [choosing, setChoosing] = useState(true)
+  const [showProjects, setShowProjects] = useState(false)
+  const [quickProject, setQuickProject] = useState<string>()
+  const quickInput = useRef<HTMLInputElement>(null)
+  const [quickTitles, setQuickTitles] = useState<Record<string, string>>({})
+  const [sheet, setSheet] = useState<{ issueID?: string; open: boolean }>({ open: false })
+  const selected = sheet.open ? sheet.issueID : undefined
+  const setSelected = (issueID?: string) =>
+    setSheet((value) => (issueID ? { issueID, open: true } : { ...value, open: false }))
+  const [deleting, setDeleting] = useState<{
+    projectID: string
+    issueID: string
+    title: string
+    project: string
+    relationships: number
+  }>()
+  const [draft, setDraft] = useState<IssueDraft>()
+  const [savedDrafts, setSavedDrafts] = useState<Record<string, IssueDraft>>({})
+  const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({})
+  const [setup, setSetup] = useState<{ name: string; directory: string; tracker?: TrackerStatus }>()
+  const [setupRequestSent, setSetupRequestSent] = useState("")
+  const [limits, setLimits] = useState(initialLimits)
+  const [dragID, setDragID] = useState<string>()
+  const [dropColumn, setDropColumn] = useState<string>()
+  const [externalDrop, setExternalDrop] = useState(false)
+  const searchInput = useRef<HTMLInputElement>(null)
+  const toolbar = useRef<HTMLElement>(null)
+  const boardViewport = useRef<HTMLElement>(null)
+  const request = useRef({ revision: 0, busy: false, polling: false })
+  const hostNavigation = useRef({ link: "", context: "" })
+  const publishedContext = useRef("")
+  const board = snapshot.board
+  const quickTitle = quickTitles[board?.project.id ?? ""] ?? ""
+  const setQuickTitle = (value: string) => {
+    if (board) setQuickTitles((titles) => ({ ...titles, [board.project.id]: value }))
+  }
+  const allCards = useMemo(() => board?.columns.flatMap((column) => column.cards) ?? [], [board])
+  const members = useMemo(() => (board && epic !== "all" ? epicMembers(board, epic) : undefined), [board, epic])
+  const cards = useMemo(() => {
+    const result = filterCards(allCards, query, type, false, sort, members, workflow)
+    if (sort !== "manual") return result
+    const order = new Map((board?.layout?.cards ?? []).map((id, index) => [id, index]))
+    return result.sort((a, b) => (order.get(a.issue.id) ?? order.size) - (order.get(b.issue.id) ?? order.size))
+  }, [allCards, query, type, sort, members, workflow, board?.layout])
+  const card = allCards.find((item) => item.issue.id === sheet.issueID)
+  const graphLimit = selectedCardLimit(cards, limits.graph, selected)
+  const filterCount = Number(type !== "all") + Number(epic !== "all") + Number(workflow !== "all")
+  const filterProps = {
+    board: board!,
+    cards: allCards,
+    value: { type, epic, workflow },
+    onChange: (field: keyof IssueFilterValues, value: string) =>
+      ({ type: setType, epic: setEpic, workflow: setWorkflow })[field](value),
+  }
+  const filtered = !!query.trim() || filterCount > 0
+  const visibleBoard = !!board && !choosing
+  const modal = !!draft || !!card || !!setup || !!deleting
+  const current = useRef({ snapshot, ready, choosing, modal, dragID, allCards, deleting: !!deleting })
+  current.current = { snapshot, ready, choosing, modal, dragID, allCards, deleting: !!deleting }
+  const projectName =
+    snapshot.suggestions.find((project) => project.directory === board?.project.directory)?.name ??
+    board?.project.name ??
+    ""
+  const noteKey = `${board?.project.id}:${card?.issue.id}`
+  const draftKey = (issueID?: string) => `${board?.project.id}:${issueID ?? "new"}`
+  const clearFeedback = () => {
+    setError("")
+    setNotice("")
+  }
   const clearFilters = () => {
     setQuery("")
     setType("all")
-    setHideClosed(false)
-    setLimits({ open: 50, in_progress: 50, needs_review: 50, closed: 50, list: 100, graph: 200 })
+    setEpic("all")
+    setWorkflow("all")
+    setLimits(initialLimits)
   }
-  const card = createMemo(() => allCards().find((item) => item.issue.id === selected()))
-  const [drawer, setDrawer] = createSignal<HTMLDialogElement>()
-  const openDraft = (value: IssueDraft = { title: "", description: "", priority: 2, type: "task" }) => {
-    setError("")
-    setNotice("")
-    setDraft(value)
+  const accept = (value: Snapshot) => {
+    if (!value.writeCommitted || value.board) setSnapshot(value)
+    setLoaded(true)
+    if (value.problem) setError(value.problem)
   }
-  const openProjects = () => {
-    setError("")
-    setNotice("")
-    setChoosingProject(true)
-  }
-  const select = (id: string) => {
-    if (!allCards().some((item) => item.issue.id === id)) {
-      setError("This prerequisite is outside the current board. Refresh or inspect it in Beads.")
-      return
-    }
-    setSelected(id)
-    setNotes("")
-    setDependsOn("")
-    setError("")
-    setNotice("")
-    if (!drawer()?.open) drawer()?.showModal()
-  }
-  const background = { pending: undefined as Promise<void> | undefined }
-  const perform = async (action: () => Promise<unknown>) => {
-    if (busy()) return
-    setBusy(true)
-    await background.pending
-    setError("")
-    setNotice("")
+  const perform = async (label: string, action: () => Promise<unknown>, focus?: () => HTMLElement | null) => {
+    if (request.current.busy) return false
+    const active = document.activeElement
+    request.current.busy = true
+    request.current.revision += 1
+    setBusy(label)
+    clearFeedback()
     const success = await action()
       .then(() => true)
       .catch((cause: unknown) => {
         setError(cause instanceof Error ? cause.message : String(cause))
         return false
       })
-    setBusy(false)
+    request.current.busy = false
+    setBusy("")
+    requestAnimationFrame(() => {
+      if (document.activeElement !== document.body) return
+      const target =
+        active instanceof HTMLElement &&
+        active !== document.body &&
+        active.isConnected &&
+        active.getAttribute("role") !== "option"
+          ? active
+          : focus?.()
+      if (target?.isConnected) target.focus({ preventScroll: true })
+    })
     return success
   }
   const refresh = async () => {
-    if (!board() || choosingProject()) {
+    if (current.current.choosing || !current.current.snapshot.board) {
       const choices = await call<Pick<Snapshot, "projects" | "suggestions" | "projectProblem">>("project_list")
-      setSnapshot((current) => ({ ...current, ...choices }))
+      setSnapshot((value) => ({ ...value, ...choices }))
       setLoaded(true)
       return
     }
-    const value = await call<Snapshot>("board_read", board() ? { projectID: board()!.project.id } : {})
-    setSnapshot(value)
-    setLoaded(true)
-    if (value.problem) setError(value.problem)
+    accept(await call<Snapshot>("board_read", { projectID: current.current.snapshot.board.project.id }))
   }
-  const update = async (issueID: string, status: string) => {
-    if (!board() || allCards().find((item) => item.issue.id === issueID)?.column === status) return
-    setSnapshot(
-      await call<Snapshot>("issue_update", {
-        projectID: board()!.project.id,
-        issueID,
-        status,
-      }),
-    )
-    setNotice(`Moved issue to ${COLUMN_TITLES[Status.parse(status)]}.`)
-  }
-  const changeStatus = (issueID: string, element: HTMLSelectElement) => {
-    const previous = allCards().find((item) => item.issue.id === issueID)?.column ?? "open"
-    const next = element.value
-    void perform(() => update(issueID, next)).then((success) => {
-      if (!success) element.value = previous
-    })
-  }
-  const context = async () => {
-    if (!card() || !board()) throw new Error("Select an issue first.")
-    return call<{ prompt: string }>("issue_context", {
-      projectID: board()!.project.id,
-      issueID: card()!.issue.id,
-    })
-  }
-  const attach = async () => {
-    const result = await context()
-    const content = [
-      {
-        type: "text" as const,
-        text: result.prompt,
-        _meta: { "openai/title": card()!.issue.title },
-      },
-    ]
-    if (extensions.modelContext) await extensions.modelContext.update({ content })
-    if (!extensions.modelContext) await app.updateModelContext({ content })
-    setNotice("Issue attached to the chat. Send your message when you’re ready.")
-  }
-  const start = () =>
-    connect(
+  const start = async () => {
+    let discovering = false
+    let receivedBoard = false
+    await connect(
       (value) => {
-        setSnapshot(value)
-        setLoaded(true)
-        if (value.problem) setError(value.problem)
+        if ((!request.current.busy || discovering) && !current.current.deleting) {
+          accept(value)
+          if (value.board) {
+            receivedBoard = true
+            setChoosing(false)
+            setSort(value.board.layout?.cards.length ? "manual" : "priority")
+            if (value.selectedIssueID) setSelected(value.selectedIssueID)
+          }
+        }
       },
       (message) => {
         setError(message)
         setLoaded(true)
       },
     )
-      .then(() => {
-        setReady(true)
-        if (loaded()) return
-        return perform(refresh)
-      })
-      .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause)))
-  void start()
-  const retry = async () => {
-    if (busy()) return
-    setError("")
-    if (ready()) return perform(refresh)
-    await app.close()
-    return start()
-  }
-  const interval = setInterval(() => {
+    setReady(true)
     if (
-      !ready() ||
-      !board() ||
-      (allCards().length > 500 && Date.now() - board()!.generatedAt < 60000) ||
-      busy() ||
-      background.pending ||
-      dragID() ||
-      choosingProject() ||
-      draft() ||
-      selected() ||
-      document.visibilityState !== "visible"
+      !receivedBoard &&
+      !current.current.snapshot.projects.length &&
+      !current.current.snapshot.suggestions.length &&
+      !current.current.snapshot.board
+    ) {
+      discovering = true
+      await perform("Loading projects…", refresh)
+      discovering = false
+    }
+    setLoaded(true)
+  }
+  useEffect(() => {
+    if (!ready) return
+    const navigate = () => {
+      if (request.current.busy || draft || setup || deleting) return
+      const incoming = hostSelections().find(
+        (item) => item.key && item.selection && hostNavigation.current[item.source] !== item.key,
+      )
+      if (!incoming?.key || !incoming.selection) return
+      hostNavigation.current[incoming.source] = incoming.key
+      const selection = incoming.selection
+      publishedContext.current = JSON.stringify(selection)
+      if (board?.project.id === selection.projectID && selected === selection.issueID) return
+      void perform("Opening chat issue…", async () => {
+        const value = await call<Snapshot>("board_read", { projectID: selection.projectID })
+        if (
+          selection.issueID &&
+          !value.board?.columns.some((column) => column.cards.some((item) => item.issue.id === selection.issueID))
+        )
+          throw new Error("The issue linked by this chat is unavailable. Refresh its project to check for changes.")
+        accept(value)
+        clearFilters()
+        setSort(value.board?.layout?.cards.length ? "manual" : "priority")
+        setChoosing(false)
+        setShowProjects(false)
+        setSelected(selection.issueID)
+      })
+    }
+    app.addEventListener("hostcontextchanged", navigate)
+    navigate()
+    return () => app.removeEventListener("hostcontextchanged", navigate)
+  }, [ready, busy, draft, setup, deleting, board?.project.id, selected])
+  useEffect(() => {
+    if (!ready || !board || choosing || busy || !canAttachContext()) return
+    const selection = { projectID: board.project.id, ...(selected ? { issueID: selected } : {}) }
+    const key = JSON.stringify(selection)
+    if (publishedContext.current === key) return
+    publishedContext.current = key
+    void updateIssueContext({
+      content: [
+        {
+          type: "text",
+          text:
+            card && selected
+              ? `The user is viewing Beads issue ${card.issue.id}: ${card.issue.title} in ${board.project.directory}. This selection supplies context for the next user message. Reload issue_context before acting; selection does not request work or a status change.`
+              : `The user is viewing the Beads board for ${board.project.directory}. No issue is selected.`,
+        },
+      ],
+      structuredContent: { agentboard: selection },
+    }).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause)))
+  }, [ready, board?.project.id, selected, choosing, busy])
+  useEffect(() => {
+    void start().catch((cause: unknown) => {
+      setError(cause instanceof Error ? cause.message : String(cause))
+      setLoaded(true)
+    })
+    const interval = setInterval(() => {
+      const state = current.current
+      if (
+        !state.ready ||
+        state.choosing ||
+        !state.snapshot.board ||
+        state.modal ||
+        state.dragID ||
+        request.current.busy ||
+        request.current.polling ||
+        document.visibilityState !== "visible" ||
+        (state.allCards.length > 500 && Date.now() - state.snapshot.board.generatedAt < 60000)
+      )
+        return
+      const revision = request.current.revision
+      request.current.polling = true
+      void call<Snapshot>("board_read", { projectID: state.snapshot.board.project.id })
+        .then((value) => {
+          // A read that began before a user action must never overwrite its result.
+          if (
+            revision === request.current.revision &&
+            !request.current.busy &&
+            !current.current.choosing &&
+            !current.current.modal
+          )
+            accept(value)
+        })
+        .catch((cause: unknown) => {
+          if (revision === request.current.revision) setError(cause instanceof Error ? cause.message : String(cause))
+        })
+        .finally(() => {
+          request.current.polling = false
+        })
+    }, 15000)
+    return () => clearInterval(interval)
+  }, [])
+  useEffect(() => {
+    const element = toolbar.current
+    if (!element) return
+    const update = () =>
+      document.documentElement.style.setProperty(
+        "--board-toolbar-height",
+        `${element.getBoundingClientRect().height}px`,
+      )
+    const observer = new ResizeObserver(update)
+    observer.observe(element)
+    update()
+    return () => observer.disconnect()
+  }, [visibleBoard])
+  useEffect(() => {
+    if (!notice) return
+    const timer = setTimeout(() => setNotice(""), 8000)
+    return () => clearTimeout(timer)
+  }, [notice])
+  useEffect(() => {
+    if (quickProject && quickProject === board?.project.id) quickInput.current?.focus()
+  }, [quickProject, board?.project.id])
+  const openDraft = (value?: IssueDraft) => {
+    if (draft) closeDraft(true)
+    clearFeedback()
+    const saved = savedDrafts[draftKey()]
+    setDraft(
+      value ??
+        (quickTitle
+          ? {
+              ...saved,
+              title: quickTitle,
+              description: saved?.description ?? "",
+              priority: saved?.priority ?? 2,
+              type: saved?.type ?? "task",
+            }
+          : saved) ?? { title: "", description: "", priority: 2, type: "task" },
+    )
+    if (!value?.issueID) {
+      setQuickTitle("")
+      setQuickProject(undefined)
+    }
+  }
+  const closeDraft = (keep: boolean) => {
+    if (!draft || request.current.busy) return
+    const original = allCards.find((item) => item.issue.id === draft.issueID)?.issue
+    const changed = original
+      ? draft.title !== original.title ||
+        draft.description !== (original.description ?? "") ||
+        draft.priority !== Number(original.priority ?? 2) ||
+        draft.type !== String(original.raw.issue_type ?? "task") ||
+        JSON.stringify(draft.labels ?? []) !==
+          JSON.stringify((original.labels ?? []).filter((label) => label !== REVIEW_LABEL))
+      : !!draft.title.trim() ||
+        !!draft.description.trim() ||
+        draft.priority !== 2 ||
+        draft.type !== "task" ||
+        !!draft.labels?.length
+    setSavedDrafts((values) => {
+      const next = { ...values }
+      if (keep && changed) next[draftKey(draft.issueID)] = draft
+      if (!keep || !changed) delete next[draftKey(draft.issueID)]
+      return next
+    })
+    setDraft(undefined)
+    clearFeedback()
+  }
+  useEffect(() => {
+    const shortcut = (event: KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        !visibleBoard ||
+        !!draft ||
+        !!setup ||
+        !!deleting ||
+        (!!card && window.matchMedia("(max-width: 659px)").matches) ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey ||
+        (event.target instanceof HTMLElement &&
+          event.target.closest("input,textarea,[role=combobox],[role=listbox],[role=menu],[contenteditable]"))
+      )
+        return
+      if (event.key === "/") {
+        event.preventDefault()
+        searchInput.current?.focus()
+        searchInput.current?.select()
+      }
+      if (event.key.toLowerCase() === "n" && !request.current.busy) {
+        event.preventDefault()
+        openDraft()
+      }
+    }
+    document.addEventListener("keydown", shortcut)
+    return () => document.removeEventListener("keydown", shortcut)
+  }, [visibleBoard, draft, setup, deleting, card, savedDrafts, board, quickTitle])
+  const select = (id: string) => {
+    if (!allCards.some((item) => item.issue.id === id)) {
+      setError("This issue is outside the current board. Refresh to check for changes.")
+      return
+    }
+    if (id !== selected && draft?.issueID) closeDraft(true)
+    clearFeedback()
+    setSelected(id)
+  }
+  const update = (issueID: string, status: string) => {
+    const issue = allCards.find((item) => item.issue.id === issueID)
+    if (
+      !board ||
+      (issue?.column === status && issue.issue.status !== "blocked" && !isDeferred(issue) && !extraStatus(issue))
     )
       return
-    background.pending = refresh()
-      .catch((cause: unknown) => {
-        setError(cause instanceof Error ? cause.message : String(cause))
-      })
-      .finally(() => {
-        background.pending = undefined
-      })
-  }, 15000)
-  onCleanup(() => clearInterval(interval))
-
-  const searchInput = { current: undefined as HTMLInputElement | undefined }
-  const shortcut = (event: KeyboardEvent) => {
-    if (
-      event.metaKey ||
-      event.ctrlKey ||
-      event.altKey ||
-      (event.target instanceof HTMLElement &&
-        event.target.closest("input, textarea, select, [contenteditable], dialog"))
+    void perform(
+      "Changing status…",
+      async () => {
+        accept(await call<Snapshot>("issue_update", { projectID: board.project.id, issueID, status }))
+        setNotice(`Moved to ${TITLES[status as keyof typeof TITLES]}.`)
+      },
+      () => document.getElementById(selected === issueID ? "issue-status" : `status-${issueID}`),
     )
-      return
-    if (document.querySelector("dialog[open]")) return
-    if (event.key === "/") {
-      event.preventDefault()
-      searchInput.current?.focus()
-    }
-    if (event.key.toLowerCase() === "n" && board() && !busy()) {
-      event.preventDefault()
-      openDraft()
-    }
   }
-  document.addEventListener("keydown", shortcut)
-  onCleanup(() => document.removeEventListener("keydown", shortcut))
-
-  const Card = (props: { card: AgentBoardCard }) => (
-    <article
-      class="issue-card"
-      classList={{ "is-dragging": dragID() === props.card.issue.id }}
-      draggable={!busy()}
-      onDragStart={(event) => {
-        setDragID(props.card.issue.id)
-        event.dataTransfer?.setData("text/plain", props.card.issue.id)
-        if (event.dataTransfer) event.dataTransfer.effectAllowed = "move"
-      }}
-      onDragEnd={() => {
-        setDragID(undefined)
-        setDropColumn(undefined)
-      }}
-    >
-      <button class="card-open" onClick={() => select(props.card.issue.id)}>
-        <span class="card-meta">
-          <span class="issue-id">{props.card.issue.id}</span>
-          <span class="priority" title={PRIORITIES[Number(props.card.issue.priority ?? 2)]}>
-            P{props.card.issue.priority ?? 2}
-          </span>
-        </span>
-        <strong>{props.card.issue.title}</strong>
-        <Show when={props.card.issue.description}>
-          <span class="card-description">{props.card.issue.description}</span>
-        </Show>
-      </button>
-      <div class="card-tags">
-        <span>{String(props.card.issue.raw.issue_type ?? "task")}</span>
-        <Show when={props.card.issue.blocked}>
-          <span class="blocked-badge">Blocked</span>
-        </Show>
-        <For each={(props.card.issue.labels ?? []).filter((label) => label !== "agentboard:review").slice(0, 2)}>
-          {(label) => <span>{label}</span>}
-        </For>
-      </div>
-    </article>
-  )
-
+  const saveLayout = async (layout: BoardLayout) => {
+    if (!board) return
+    await perform("Saving board order…", async () => {
+      setSnapshot({ ...snapshot, board: { ...board, layout } })
+      await call("board_save_layout", { projectID: board.project.id, layout }).catch((cause: unknown) => {
+        setSnapshot(snapshot)
+        throw cause
+      })
+    })
+  }
+  const moveCard = (id: string, status: string, before?: string) => {
+    if (!board || id === before) return
+    void perform("Moving issue…", async () => {
+      const result = await persistCardMove({
+        snapshot,
+        id,
+        target: status,
+        sort,
+        before,
+        updateStatus: (issueID, status) =>
+          call<Snapshot>("issue_update", { projectID: board.project.id, issueID, status }),
+        saveLayout: (layout) => call("board_save_layout", { projectID: board.project.id, layout }),
+        onPreview: (value) => {
+          accept(value)
+          setSort("manual")
+        },
+      }).catch((cause: unknown) => {
+        accept(snapshot)
+        setSort(sort)
+        throw cause
+      })
+      accept(result.snapshot)
+      if (!result.saved) {
+        setSort(sort)
+        throw new Error(result.error)
+      }
+      setSort("manual")
+    })
+  }
+  const chooseProject = async (directory: string, projectID?: string) => {
+    if (draft?.issueID) closeDraft(true)
+    await perform("Opening board…", async () => {
+      if (!projectID) {
+        const project = await call<{ directory: string; name: string; tracker: TrackerStatus }>("project_inspect", {
+          directory,
+        })
+        if (project.tracker === "missing" || project.tracker === "unavailable") {
+          setSetup(project)
+          return
+        }
+      }
+      const value = await call<Snapshot>(
+        projectID ? "board_read" : "project_connect",
+        projectID ? { projectID } : { directory },
+      )
+      accept(value)
+      clearFilters()
+      setSort(value.board?.layout?.cards.length ? "manual" : "priority")
+      setChoosing(false)
+      setShowProjects(false)
+      setSelected(undefined)
+    })
+  }
+  const openChat = (issueID: string, intent: "work" | "discuss" = "discuss") =>
+    void perform("Sending to ChatGPT…", async () => {
+      if (!board) return
+      const result = await call<{ prompt: string }>("issue_context", { projectID: board.project.id, issueID, intent })
+      if ((await send(result.prompt, "new")) === "cancelled") return
+      setNotice(
+        intent === "work"
+          ? `Asked ChatGPT to work on ${issueID} in a new chat.`
+          : `Sent ${issueID} to a new ChatGPT chat for discussion.`,
+      )
+    })
+  const attach = async () => {
+    if (!card || !board) throw new Error("Select an issue first.")
+    const result = await call<{ prompt: string }>("issue_context", {
+      projectID: board.project.id,
+      issueID: card.issue.id,
+      intent: "discuss",
+    })
+    const content = [{ type: "text" as const, text: result.prompt, _meta: { "openai/title": card.issue.title } }]
+    await updateIssueContext({
+      content,
+      structuredContent: { agentboard: { projectID: board.project.id, issueID: card.issue.id } },
+    })
+    setNotice(`Added ${card.issue.id} to this chat. Type a message to discuss it.`)
+  }
+  const saveDraft = (startChat?: boolean) => {
+    if (!draft || !board) return
+    void perform("Saving issue…", async () => {
+      const original = draft.original
+      const title = draft.title.trim()
+      const changed = {
+        ...(title !== original?.title ? { title } : {}),
+        ...(draft.description !== original?.description ? { description: draft.description } : {}),
+        ...(draft.priority !== original?.priority ? { priority: draft.priority } : {}),
+        ...(draft.type !== original?.type && IssueType.safeParse(draft.type).success ? { type: draft.type } : {}),
+      }
+      const added = draft.labels?.filter((label) => !original?.labels?.includes(label)) ?? []
+      const removed = original?.labels?.filter((label) => !draft.labels?.includes(label)) ?? []
+      if (original && !Object.keys(changed).length && !added.length && !removed.length) {
+        setDraft(undefined)
+        setSavedDrafts((values) =>
+          Object.fromEntries(Object.entries(values).filter(([key]) => key !== draftKey(draft.issueID))),
+        )
+        return
+      }
+      const value = await call<Snapshot>(draft.issueID ? "issue_update" : "issue_create", {
+        projectID: board.project.id,
+        ...changed,
+        ...(original
+          ? { issueID: draft.issueID, expected: original, addLabels: added, removeLabels: removed }
+          : { labels: draft.labels ?? [] }),
+      })
+      accept(value)
+      if (!draft.issueID && value.createdIssueID) setSelected(value.createdIssueID)
+      setSavedDrafts((values) => {
+        const next = { ...values }
+        delete next[draftKey(draft.issueID)]
+        return next
+      })
+      setDraft(undefined)
+      setNotice(draft.issueID ? "Issue updated." : "Issue created.")
+      if (startChat && value.createdIssueID) {
+        const created = value.createdIssueID
+        await call<{ prompt: string }>("issue_context", { projectID: board.project.id, issueID: created })
+          .then((result) => send(result.prompt, "new"))
+          .then((outcome) => {
+            if (outcome === "sent") setNotice(`Created ${created} and asked ChatGPT to work on it in a new chat.`)
+          })
+          .catch((cause: unknown) => {
+            setNotice("")
+            setError(`Issue ${created} was saved. ${cause instanceof Error ? cause.message : String(cause)}`)
+          })
+      }
+    })
+  }
+  const copy = (text: string, message: string) =>
+    perform("Copying…", async () => {
+      await navigator.clipboard.writeText(text)
+      setNotice(message)
+    })
   return (
     <main
-      class="workspace"
-      classList={{ "external-drop": externalDrop() }}
+      className={`workspace ${visibleBoard ? "workspace-board" : "workspace-projects"} ${card && (!draft || draft.issueID === card.issue.id) && visibleBoard ? `has-sheet ${sheet.open ? "sheet-open" : ""}` : ""}`}
       onDragOver={(event) => {
-        if (!board() || dragID() || busy() || document.querySelector("dialog[open]")) return
-        if (event.target instanceof HTMLElement && event.target.closest("input,textarea")) return
+        if (
+          !visibleBoard ||
+          event.dataTransfer.types.includes("application/x-agentboard-lane") ||
+          dragID ||
+          request.current.busy ||
+          modal ||
+          (event.target instanceof HTMLElement && event.target.closest("input,textarea"))
+        )
+          return
         event.preventDefault()
         setExternalDrop(true)
       }}
@@ -292,628 +580,699 @@ function Workspace() {
       }}
       onDrop={(event) => {
         setExternalDrop(false)
-        if (!board() || dragID() || busy() || document.querySelector("dialog[open]")) return
-        if (event.target instanceof HTMLElement && event.target.closest("input,textarea")) return
+        if (
+          !visibleBoard ||
+          event.dataTransfer.types.includes("application/x-agentboard-lane") ||
+          dragID ||
+          request.current.busy ||
+          modal ||
+          (event.target instanceof HTMLElement && event.target.closest("input,textarea"))
+        )
+          return
         event.preventDefault()
-        if (event.dataTransfer)
-          void draftFromDrop(event.dataTransfer)
-            .then(openDraft)
-            .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause)))
+        void draftFromDrop(event.dataTransfer)
+          .then(openDraft)
+          .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause)))
       }}
     >
-      <Show when={externalDrop()}>
-        <div class="drop-overlay" aria-hidden="true">
+      {externalDrop && (
+        <div className="drop-overlay" aria-hidden="true">
           <strong>Drop to draft an issue</strong>
           <span>Text or a .md / .txt file · review before creating</span>
         </div>
-      </Show>
-      <header class="toolbar">
-        <div class="brand">
-          <span class="brand-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24">
-              <rect x="3" y="4" width="18" height="16" rx="3" />
-              <path d="M9 4v16M15 4v16M3 9h6M9 14h6M15 11h6" />
-            </svg>
-          </span>
-          <div>
-            <h1>AgentBoard</h1>
-            <span class="subtitle">Your work, connected.</span>
-          </div>
-        </div>
-        <Show when={snapshot().projects.length}>
-          <button class="project-switch" disabled={busy()} title={board()?.project.directory} onClick={openProjects}>
-            <span class="hint">Project</span>
-            <strong>
-              {snapshot().suggestions.find((item) => item.directory === board()?.project.directory)?.name ??
-                board()?.project.name ??
-                "Choose a project"}
-            </strong>
-            <span aria-hidden="true">⌄</span>
-          </button>
-        </Show>
-        <div class="toolbar-spacer" />
-        <Show when={board() && !choosingProject()}>
-          <button disabled={!ready() || busy()} onClick={() => void perform(refresh)}>
-            {busy() ? "Updating…" : "Refresh"}
-          </button>
-        </Show>
-        <Show when={board() && !choosingProject()}>
-          <button class="primary" disabled={busy()} title="New issue (N)" onClick={() => openDraft()}>
-            + New issue
-          </button>
-        </Show>
-      </header>
-      <Show when={error() && ready() && loaded() && board() && !choosingProject()}>
-        <div class="banner error" role="alert">
-          <span>{error()}</span>
-          <button aria-label="Dismiss error" onClick={() => setError("")}>
-            ×
-          </button>
-        </div>
-      </Show>
-      <Show when={notice()}>
-        <div class="banner" role="status">
-          {notice()}
-        </div>
-      </Show>
-      <Show
-        when={ready() && loaded()}
-        fallback={
-          <div class="empty">
-            <h2>{error() ? "AgentBoard couldn’t load" : "Loading your workspace…"}</h2>
-            <p>{error() || "Connecting to your local projects and Beads tracker."}</p>
-            <Show when={error()}>
-              <button class="primary" disabled={busy()} onClick={() => void retry()}>
-                Retry loading
-              </button>
-            </Show>
-          </div>
-        }
-      >
-        <Show
-          when={board() && !choosingProject()}
-          fallback={
-            <ProjectPicker
-              snapshot={snapshot()}
-              busy={busy()}
-              error={error()}
-              onClose={() => setChoosingProject(false)}
-              onError={setError}
-              onConnect={(directory) =>
-                void perform(async () => {
-                  setSnapshot(await call<Snapshot>("project_connect", { directory }))
-                  clearFilters()
-                  setChoosingProject(false)
-                  setSelected(undefined)
-                })
-              }
-              onSelect={(projectID) =>
-                void perform(async () => {
-                  setSnapshot(await call<Snapshot>("board_read", { projectID }))
-                  clearFilters()
-                  setChoosingProject(false)
-                  setSelected(undefined)
-                })
-              }
-              onRefresh={() => void perform(refresh)}
-            />
-          }
-        >
-          <nav class="view-toolbar" aria-label="Board views">
-            <div class="view-tabs">
-              <For each={["board", "list", "graph"] as const}>
-                {(mode) => (
-                  <button
-                    classList={{ active: view() === mode }}
-                    aria-pressed={view() === mode}
-                    onClick={() => setView(mode)}
+      )}
+      {visibleBoard && (
+        <header ref={toolbar} className="toolbar">
+          <div className="board-context">
+            <Popover.Root open={showProjects} onOpenChange={setShowProjects}>
+              <Popover.Trigger
+                render={
+                  <ActionButton
+                    variant="ghost"
+                    size="lg"
+                    className="project-switch"
+                    disabled={!!busy}
+                    title={board!.project.directory}
                   >
-                    {mode[0].toUpperCase() + mode.slice(1)}
-                  </button>
-                )}
-              </For>
-            </div>
-            <label class="search">
-              <span class="sr-only">Search issues</span>
-              <input
-                ref={(element) => (searchInput.current = element)}
-                autocomplete="off"
-                spellcheck={false}
-                type="search"
-                placeholder="Search issues…  /"
-                value={query()}
-                onInput={(event) => setQuery(event.currentTarget.value)}
+                    <strong>{projectName}</strong>
+                    <ChevronDown />
+                  </ActionButton>
+                }
               />
-            </label>
-            <select aria-label="Issue type" value={type()} onChange={(event) => setType(event.currentTarget.value)}>
-              <option value="all">All types</option>
-              <For
-                each={Array.from(
-                  new Set([
-                    ...IssueType.options,
-                    ...allCards().map((item) => String(item.issue.raw.issue_type ?? "task")),
-                  ]),
-                )}
-              >
-                {(value) => <option>{value}</option>}
-              </For>
-            </select>
-            <select aria-label="Sort issues" value={sort()} onChange={(event) => setSort(event.currentTarget.value)}>
-              <option value="priority">Priority first</option>
-              <option value="updated">Recently updated</option>
-              <option value="title">Title A–Z</option>
-            </select>
-            <label class="checkbox-label">
-              <input
-                type="checkbox"
-                checked={hideClosed()}
-                onChange={(event) => setHideClosed(event.currentTarget.checked)}
-              />
-              Hide closed
-            </label>
-            <span class="count">
-              {cards().length}
-              {filtered() ? ` of ${allCards().length}` : ""} {cards().length === 1 ? "issue" : "issues"}
-            </span>
-          </nav>
-          <Show when={filtered() && !cards().length}>
-            <div class="filter-empty">
-              <h2>No issues match your filters</h2>
-              <p>Try a different search, type, or status.</p>
-              <button onClick={clearFilters}>Clear filters</button>
-            </div>
-          </Show>
-          <Show when={view() === "board" && (!filtered() || cards().length)}>
-            <section class="kanban" aria-label="Kanban board">
-              <For each={Status.options}>
-                {(status) => (
-                  <section
-                    class={`column ${status}`}
-                    classList={{ "drop-target": dropColumn() === status }}
-                    onDragOver={(event) => {
-                      if (!dragID() || busy()) return
-                      event.preventDefault()
-                      setDropColumn(status)
-                      if (event.dataTransfer) event.dataTransfer.dropEffect = "move"
-                    }}
-                    onDragLeave={(event) => {
-                      if (!event.currentTarget.contains(event.relatedTarget as Node)) setDropColumn(undefined)
-                    }}
-                    onDrop={(event) => {
-                      if (!dragID()) return
-                      event.preventDefault()
-                      event.stopPropagation()
-                      setDropColumn(undefined)
-                      const id = dragID()
-                      setDragID(undefined)
-                      if (id) void perform(() => update(id, status))
-                    }}
-                  >
-                    <h2>
-                      <span class={`status-dot ${status}`} />
-                      {COLUMN_TITLES[status]}
-                      <span class="column-count">{cards().filter((card) => card.column === status).length}</span>
-                    </h2>
-                    <div class="column-cards">
-                      <For
-                        each={cards()
-                          .filter((card) => card.column === status)
-                          .slice(0, limits()[status])
-                          .map((item) => item.issue.id)}
-                      >
-                        {(id) => <Card card={byID().get(id)!} />}
-                      </For>
-                      <Show when={cards().filter((card) => card.column === status).length > limits()[status]}>
-                        <button
-                          class="show-more"
-                          onClick={() => setLimits((current) => ({ ...current, [status]: current[status] + 50 }))}
-                        >
-                          Show 50 more · {cards().filter((card) => card.column === status).length - limits()[status]}{" "}
-                          remaining
-                        </button>
-                      </Show>
-                      <Show when={!cards().some((card) => card.column === status)}>
-                        <p class="column-empty">
-                          {filtered()
-                            ? "No matching issues"
-                            : status === "open"
-                              ? "Add an issue to get started"
-                              : `Drop an issue to move it here`}
-                        </p>
-                      </Show>
-                    </div>
-                  </section>
-                )}
-              </For>
-            </section>
-          </Show>
-          <Show when={view() === "list" && (!filtered() || cards().length)}>
-            <div class="list-view">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Issue</th>
-                    <th>Status</th>
-                    <th class="numeric">Priority</th>
-                    <th>Type</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <For
-                    each={cards()
-                      .slice(0, limits().list)
-                      .map((item) => item.issue.id)}
-                  >
-                    {(id) => {
-                      const item = () => byID().get(id)!
-                      return (
-                        <tr>
-                          <td>
-                            <button class="list-title" onClick={() => select(item().issue.id)}>
-                              <span>{item().issue.id}</span>
-                              <strong>{item().issue.title}</strong>
-                            </button>
-                          </td>
-                          <td>
-                            <select
-                              class="list-status"
-                              aria-label={`Status for ${item().issue.title}`}
-                              value={item().column}
-                              disabled={busy()}
-                              onChange={(event) => changeStatus(item().issue.id, event.currentTarget)}
-                            >
-                              <For each={Status.options}>
-                                {(status) => <option value={status}>{COLUMN_TITLES[status]}</option>}
-                              </For>
-                            </select>
-                            <Show when={item().issue.blocked}>
-                              <span class="blocked-badge">Blocked</span>
-                            </Show>
-                          </td>
-                          <td class="numeric">P{item().issue.priority ?? 2}</td>
-                          <td>{String(item().issue.raw.issue_type ?? "task")}</td>
-                        </tr>
-                      )
-                    }}
-                  </For>
-                </tbody>
-              </table>
-              <Show when={cards().length > limits().list}>
-                <button
-                  class="show-more"
-                  onClick={() => setLimits((current) => ({ ...current, list: current.list + 100 }))}
-                >
-                  Show 100 more · {cards().length - limits().list} remaining
-                </button>
-              </Show>
-              <Show when={!cards().length}>
-                <div class="filter-empty">
-                  <h2>Your first issue starts here</h2>
-                  <p>Create an issue to organize work for this project.</p>
-                  <button onClick={() => openDraft()}>New issue</button>
-                </div>
-              </Show>
-            </div>
-          </Show>
-          <Show when={view() === "graph" && (!filtered() || cards().length)}>
-            <Show when={cards().length > limits().graph}>
-              <div class="graph-limit">
-                <span>
-                  Showing {limits().graph} of {cards().length} issues. Search or hide closed issues to focus the graph.
+              <Popover.Portal>
+                <HostPopoverPositioner sideOffset={8} align="start" className="popover-positioner">
+                  <Popover.Popup className="project-popup">
+                    <ProjectPicker
+                      compact
+                      snapshot={snapshot}
+                      busy={!!busy}
+                      error={error}
+                      onClose={() => setShowProjects(false)}
+                      onConnect={(directory) => void chooseProject(directory)}
+                      onSelect={(id) => void chooseProject("", id)}
+                      onSetup={(project) => {
+                        setShowProjects(false)
+                        clearFeedback()
+                        setSetup(project)
+                      }}
+                      onRefresh={() =>
+                        void perform("Refreshing projects…", async () => {
+                          const value =
+                            await call<Pick<Snapshot, "projects" | "suggestions" | "projectProblem">>("project_list")
+                          setSnapshot((snapshot) => ({ ...snapshot, ...value }))
+                        })
+                      }
+                      onError={setError}
+                    />
+                  </Popover.Popup>
+                </HostPopoverPositioner>
+              </Popover.Portal>
+            </Popover.Root>
+            <ViewSwitch value={view} onChange={setView} />
+          </div>
+          <div className="board-tools">
+            <div className="issue-search">
+              <label className="sr-only" htmlFor="issue-search">
+                Search issues
+              </label>
+              <div className="input-group">
+                <span className="input-leading" aria-hidden="true">
+                  {<Search />}
                 </span>
-                <button onClick={() => setLimits((current) => ({ ...current, graph: current.graph + 200 }))}>
-                  Show 200 more
-                </button>
-              </div>
-            </Show>
-            <Show when={board()!.project.id} keyed>
-              {(projectID) => (
-                <Graph
-                  board={{ ...board()!, project: { ...board()!.project, id: projectID } }}
-                  cards={cards().slice(0, limits().graph)}
-                  busy={busy()}
-                  onSelect={select}
-                  onSave={(positions) =>
-                    perform(async () => {
-                      await call("graph_save_positions", {
-                        projectID: board()!.project.id,
-                        positions,
-                      })
-                      setSnapshot((current) => ({
-                        ...current,
-                        board: current.board
-                          ? {
-                              ...current.board,
-                              graph: {
-                                ...current.board.graph,
-                                positions: [
-                                  ...current.board.graph.positions.filter(
-                                    (item) => !positions.some((position) => position.issueID === item.issueID),
-                                  ),
-                                  ...positions,
-                                ],
-                              },
-                            }
-                          : null,
-                      }))
-                    })
-                  }
+                <TextInput
+                  id="issue-search"
+                  ref={searchInput}
+                  type="search"
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder="Search issues"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key !== "Escape" || !query) return
+                    event.preventDefault()
+                    setQuery("")
+                  }}
                 />
-              )}
-            </Show>
-          </Show>
-          <footer class="workspace-footer">
-            <span title={board()!.project.directory}>Local Beads · {board()!.project.directory}</span>
-            <span class="sync-time" title={new Date(board()!.generatedAt).toLocaleString()}>
-              Synced {new Date(board()!.generatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-            </span>
-            <button disabled={busy()} onClick={openProjects}>
-              Manage projects
-            </button>
-          </footer>
-        </Show>
-      </Show>
-      <dialog class="drawer" ref={setDrawer} onClose={() => setSelected(undefined)} aria-labelledby="issue-heading">
-        <Show when={error()}>
-          <p class="dialog-message error" role="alert">
-            {error()}
-          </p>
-        </Show>
-        <Show when={notice()}>
-          <p class="dialog-message" role="status">
-            {notice()}
-          </p>
-        </Show>
-        <Show when={card()}>
-          {(current) => (
-            <>
-              <div class="drawer-top">
-                <span class="issue-id">{current().issue.id}</span>
-                <button aria-label="Close issue" onClick={() => drawer()?.close()}>
-                  ×
-                </button>
+                <span className="input-trailing">
+                  {
+                    <span className="search-adornment">
+                      {query && (
+                        <button
+                          type="button"
+                          className="clear-search"
+                          aria-label="Clear search"
+                          onClick={() => {
+                            setQuery("")
+                            searchInput.current?.focus()
+                          }}
+                        >
+                          <X />
+                        </button>
+                      )}
+                      <span className="search-count" aria-label={`${cards.length} of ${allCards.length} issues`}>
+                        {filtered ? `${cards.length}/${allCards.length}` : allCards.length}
+                      </span>
+                    </span>
+                  }
+                </span>
               </div>
-              <h2 id="issue-heading">{current().issue.title}</h2>
-              <button
-                class="edit-issue"
-                disabled={busy()}
-                onClick={() =>
-                  openDraft({
-                    issueID: current().issue.id,
-                    title: current().issue.title,
-                    description: current().issue.description ?? "",
-                    priority: Number(current().issue.priority ?? 2),
-                    type: String(current().issue.raw.issue_type ?? "task"),
+            </div>
+            <IssueFilters {...filterProps} />
+            <BoardOptions
+              sort={sort}
+              onSort={setSort}
+              previews={previews}
+              onPreviews={setPreviews}
+              view={view}
+              disabled={!ready || !!busy}
+              onRefresh={() => void perform("Refreshing board…", refresh)}
+            />
+
+            <ActionButton
+              variant="outline"
+              size="lg"
+              disabled={!!busy}
+              className="new-issue"
+              aria-label={savedDrafts[draftKey()] ? "Resume draft" : "New issue"}
+              title={savedDrafts[draftKey()] ? "Resume draft (N)" : "New issue (N)"}
+              onClick={() => {
+                if (savedDrafts[draftKey()]) return openDraft()
+                setQuickProject(board!.project.id)
+                quickInput.current?.focus()
+              }}
+            >
+              <Plus />
+              <span className="toolbar-label">{savedDrafts[draftKey()] ? "Resume draft" : "New issue"}</span>
+            </ActionButton>
+          </div>
+          <IssueFilterChips {...filterProps} />
+        </header>
+      )}
+      {!modal && !choosing && <Feedback error={error} onDismiss={clearFeedback} />}
+      {!loaded || !ready ? (
+        <div className="loading-state">
+          <h1>{error ? "Couldn’t load your projects" : "Loading projects…"}</h1>
+          <p>{error || "Connecting to your desktop workspace."}</p>
+          {error && (
+            <ActionButton
+              size="lg"
+              disabled={!!busy}
+              onClick={() => {
+                clearFeedback()
+                if (ready) void perform("Loading projects…", refresh)
+                if (!ready)
+                  void app
+                    .close()
+                    .then(start)
+                    .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause)))
+              }}
+            >
+              Retry loading
+            </ActionButton>
+          )}
+        </div>
+      ) : choosing || !board ? (
+        <ProjectPicker
+          snapshot={snapshot}
+          busy={!!busy}
+          error={modal ? "" : error}
+          onClose={() => {
+            clearFeedback()
+            setChoosing(false)
+          }}
+          onConnect={(directory) => void chooseProject(directory)}
+          onSelect={(id) => void chooseProject("", id)}
+          onSetup={(project) => {
+            clearFeedback()
+            setSetup(project)
+          }}
+          onRefresh={() => void perform("Refreshing projects…", refresh)}
+          onError={setError}
+        />
+      ) : (
+        <>
+          {!cards.length && view !== "board" ? (
+            <div className="empty-state">
+              <h2>{filtered ? "No issues match" : "Your first issue starts here"}</h2>
+              <p>
+                {filtered
+                  ? "Try a different search or clear your filters."
+                  : "Create an issue, or drop a text brief onto the board."}
+              </p>
+              <ActionButton size="lg" disabled={!!busy} onClick={() => (filtered ? clearFilters() : openDraft())}>
+                {filtered
+                  ? query.trim() && filterCount > 0
+                    ? "Reset search and filters"
+                    : query.trim()
+                      ? "Clear search"
+                      : "Clear filters"
+                  : "Create an issue"}
+              </ActionButton>
+            </div>
+          ) : view === "board" ? (
+            <Kanban
+              viewport={boardViewport}
+              onCreate={() => openDraft()}
+              selectedID={selected}
+              cards={cards}
+              busy={!!busy}
+              filtered={filtered}
+              allCards={allCards}
+              dependencies={board.graph.dependencies}
+              layout={board.layout}
+              previews={previews}
+              dragID={dragID}
+              onDrag={setDragID}
+              onSelect={select}
+              onChat={ready && extensions.message ? openChat : undefined}
+              onMove={moveCard}
+              onColumns={(columns) => void saveLayout({ columns, cards: board.layout?.cards ?? [] })}
+              limits={limits}
+              onMore={(status, limit) => setLimits((value) => ({ ...value, [status]: limit + 50 }))}
+              dropColumn={dropColumn}
+              onDropColumn={setDropColumn}
+            />
+          ) : view === "list" ? (
+            <IssueList
+              selectedID={selected}
+              cards={cards}
+              busy={!!busy}
+              limit={limits.list}
+              onMore={(limit) => setLimits((value) => ({ ...value, list: limit + 100 }))}
+              onSelect={select}
+              onStatus={update}
+              allCards={allCards}
+              dependencies={board.graph.dependencies}
+              layout={board.layout}
+              onChat={ready && extensions.message ? openChat : undefined}
+            />
+          ) : (
+            <>
+              {cards.length > graphLimit && (
+                <div className="graph-limit">
+                  <span>
+                    Showing {graphLimit} of {cards.length} issues. Search to focus the graph.
+                  </span>
+                  <ActionButton
+                    variant="ghost"
+                    size="lg"
+                    onClick={() => setLimits((value) => ({ ...value, graph: graphLimit + 200 }))}
+                  >
+                    Show 200 more
+                  </ActionButton>
+                </div>
+              )}
+              <Graph
+                key={board.project.id}
+                board={board}
+                cards={cards.slice(0, graphLimit)}
+                busy={!!busy}
+                selectedID={selected}
+                filtered={filtered}
+                limit={graphLimit}
+                onSelect={select}
+                onChat={ready && extensions.message ? openChat : undefined}
+                onSave={(positions) =>
+                  perform("Saving layout…", async () => {
+                    await call("graph_save_positions", { projectID: board.project.id, positions })
+                    setSnapshot((value) => ({
+                      ...value,
+                      board: value.board
+                        ? {
+                            ...value.board,
+                            graph: {
+                              ...value.board.graph,
+                              positions: [
+                                ...value.board.graph.positions.filter(
+                                  (position) => !positions.some((item) => item.issueID === position.issueID),
+                                ),
+                                ...positions,
+                              ],
+                            },
+                          }
+                        : null,
+                    }))
                   })
                 }
-              >
-                Edit issue
-              </button>
-              <div class="detail-properties">
-                <label for="issue-status">Status</label>
-                <select
-                  id="issue-status"
-                  disabled={busy()}
-                  value={current().column}
-                  onChange={(event) => changeStatus(current().issue.id, event.currentTarget)}
-                >
-                  <For each={Status.options}>{(status) => <option value={status}>{COLUMN_TITLES[status]}</option>}</For>
-                </select>
-                <span>Priority</span>
-                <span>{PRIORITIES[Number(current().issue.priority ?? 2)]}</span>
-                <span>Type</span>
-                <span>{String(current().issue.raw.issue_type ?? "task")}</span>
-              </div>
-              <Show when={current().issue.blocked}>
-                <p class="blocked-message">This issue has unresolved blockers.</p>
-              </Show>
-              <div class="handoff-actions">
-                <button
-                  class="primary"
-                  disabled={busy() || current().issue.blocked || !ready() || !extensions.message}
-                  title={
-                    !extensions.message
-                      ? "New-chat handoff is unavailable in this host"
-                      : current().issue.blocked
-                        ? "Resolve prerequisites before starting work"
-                        : "Open this issue in a new ChatGPT conversation"
-                  }
-                  onClick={() =>
-                    void perform(async () => {
-                      const result = await context()
-                      await send(result.prompt, "new")
-                      drawer()?.close()
-                    })
-                  }
-                >
-                  Work in new chat ↗
-                </button>
-                <button disabled={busy()} onClick={() => void perform(attach)}>
-                  Attach to chat
-                </button>
-              </div>
-              <section class="detail-section">
-                <h3>Description</h3>
-                <p class="description">{current().issue.description || "No description yet."}</p>
-              </section>
-              <section class="detail-section">
-                <h3>Prerequisites</h3>
-                <Show when={!board()?.graph.dependencies.some((edge) => edge.fromIssueID === current().issue.id)}>
-                  <p class="hint">No prerequisites. This issue can stand on its own.</p>
-                </Show>
-                <For each={board()?.graph.dependencies.filter((edge) => edge.fromIssueID === current().issue.id)}>
-                  {(edge) => (
-                    <div class="dependency">
-                      <button onClick={() => select(edge.toIssueID)}>
-                        {allCards().find((item) => item.issue.id === edge.toIssueID)?.issue.title ?? edge.toIssueID}
-                      </button>
-                      <button
-                        aria-label={`Remove dependency ${edge.toIssueID}`}
-                        disabled={busy()}
-                        onClick={() =>
-                          void perform(async () =>
-                            setSnapshot(
-                              await call<Snapshot>("dependency_update", {
-                                projectID: board()!.project.id,
-                                issueID: current().issue.id,
-                                dependsOnID: edge.toIssueID,
-                                action: "remove",
-                              }),
-                            ),
-                          )
-                        }
-                      >
-                        ×
-                      </button>
-                    </div>
-                  )}
-                </For>
-                <form
-                  class="dependency-form"
-                  onSubmit={(event) => {
-                    event.preventDefault()
-                    void perform(async () => {
-                      setSnapshot(
-                        await call<Snapshot>("dependency_update", {
-                          projectID: board()!.project.id,
-                          issueID: current().issue.id,
-                          dependsOnID: dependsOn(),
-                          action: "add",
-                        }),
-                      )
-                      setDependsOn("")
-                    })
-                  }}
-                >
-                  <label class="sr-only" for="depends-on">
-                    Depends on issue
-                  </label>
-                  <select
-                    id="depends-on"
-                    disabled={busy()}
-                    value={dependsOn()}
-                    onChange={(event) => setDependsOn(event.currentTarget.value)}
-                    required
-                  >
-                    <option value="">Choose a prerequisite…</option>
-                    <For
-                      each={allCards().filter(
-                        (item) =>
-                          item.issue.id !== current().issue.id &&
-                          !board()?.graph.dependencies.some(
-                            (edge) => edge.fromIssueID === current().issue.id && edge.toIssueID === item.issue.id,
-                          ),
-                      )}
-                    >
-                      {(item) => <option value={item.issue.id}>{item.issue.title}</option>}
-                    </For>
-                  </select>
-                  <button disabled={busy() || !dependsOn()}>Add</button>
-                </form>
-              </section>
-              <section class="detail-section">
-                <h3>Notes</h3>
-                <p class="description">{String(current().issue.raw.notes ?? "No notes yet.")}</p>
-                <form
-                  onKeyDown={(event) => {
-                    if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
-                      event.preventDefault()
-                      event.currentTarget.requestSubmit()
-                    }
-                  }}
-                  onSubmit={(event) => {
-                    event.preventDefault()
-                    void perform(async () => {
-                      setSnapshot(
-                        await call<Snapshot>("issue_update", {
-                          projectID: board()!.project.id,
-                          issueID: current().issue.id,
-                          notes: notes(),
-                        }),
-                      )
-                      setNotes("")
-                      setNotice("Note added.")
-                    })
-                  }}
-                >
-                  <label class="sr-only" for="note">
-                    Add a note
-                  </label>
-                  <textarea
-                    id="note"
-                    disabled={busy()}
-                    maxlength="50000"
-                    placeholder="Record progress or a review note…"
-                    value={notes()}
-                    onInput={(event) => setNotes(event.currentTarget.value)}
-                    required
-                  />
-                  <button disabled={busy() || !notes().trim()}>Add note</button>
-                </form>
-              </section>
-              <section class="detail-section">
-                <h3>Activity</h3>
-                <p class="hint">
-                  Updated{" "}
-                  {current().issue.raw.updated_at
-                    ? new Date(String(current().issue.raw.updated_at)).toLocaleString()
-                    : "recently"}
-                </p>
-                <p class="hint">
-                  Created{" "}
-                  {current().issue.raw.created_at
-                    ? new Date(String(current().issue.raw.created_at)).toLocaleString()
-                    : "earlier"}
-                </p>
-              </section>
+              />
             </>
           )}
-        </Show>
-      </dialog>
-      <Show when={!!draft()}>
-        <IssueComposer
-          draft={draft()!}
-          busy={busy()}
-          error={error()}
-          canPlan={ready() && !!extensions.message}
-          project={board()?.project.name ?? ""}
-          onChange={setDraft}
-          onClose={() => setDraft(undefined)}
-          onError={setError}
-          onSave={() =>
-            void perform(async () => {
-              const current = draft()!
-              setSnapshot(
-                await call<Snapshot>(current.issueID ? "issue_update" : "issue_create", {
-                  projectID: board()!.project.id,
-                  ...(current.issueID ? { issueID: current.issueID } : {}),
-                  ...(IssueType.safeParse(current.type).success ? { type: current.type } : {}),
-                  title: current.title.trim(),
-                  description: current.description,
-                  priority: current.priority,
-                }),
-              )
-              setDraft(undefined)
-              setNotice(current.issueID ? "Issue updated." : "Issue created.")
+          {quickProject === board.project.id && (
+            <form
+              onKeyDown={(event) => {
+                if (event.key === "Escape") {
+                  setQuickProject(undefined)
+                  toolbar.current?.querySelector<HTMLButtonElement>(".new-issue")?.focus()
+                }
+              }}
+              className="quick-create"
+              onSubmit={(event) => {
+                event.preventDefault()
+                if (!quickTitle.trim()) return
+                void perform("Creating issue…", async () => {
+                  const value = await call<Snapshot>("issue_create", {
+                    projectID: board.project.id,
+                    title: quickTitle.trim(),
+                  })
+                  accept(value)
+                  setQuickTitle("")
+                  setQuickProject(undefined)
+                  setSelected(value.createdIssueID)
+                  setNotice("Issue created.")
+                })
+              }}
+            >
+              <label className="sr-only" htmlFor="quick-title">
+                New issue title
+              </label>
+              <TextInput
+                ref={quickInput}
+                id="quick-title"
+                placeholder="New issue…"
+                value={quickTitle}
+                maxLength={500}
+                disabled={!!busy}
+                onChange={(event) => setQuickTitle(event.target.value)}
+              />
+              <ActionButton
+                type="button"
+                variant="ghost"
+                size="lg"
+                disabled={!!busy}
+                aria-label="Add issue details"
+                title="Add issue details"
+                className="quick-details"
+                onClick={() => openDraft()}
+              >
+                <Pencil />
+                <span className="quick-label">Details</span>
+              </ActionButton>
+              <ActionButton
+                type="submit"
+                size="lg"
+                aria-label="Create issue"
+                title="Create issue (Enter)"
+                disabled={!!busy || !quickTitle.trim()}
+              >
+                <Plus />
+                <span className="quick-label">Create</span>
+              </ActionButton>
+            </form>
+          )}
+        </>
+      )}
+      {card && board && (!draft || draft.issueID === card.issue.id) && (
+        <IssueDetails
+          sheet={{
+            open: sheet.open,
+            // An interrupted exit must not clear the issue that reopened this sheet.
+            onClosed: () => setSheet((value) => (value.open ? value : { open: false })),
+          }}
+          board={board}
+          card={card}
+          cards={allCards}
+          busy={!!busy}
+          ready={ready}
+          canHandoff={!!extensions.message}
+          canAttach={canAttachContext()}
+          onReadActivity={async (issueID) =>
+            ActivityPage.parse(await call("issue_activity_read", { projectID: board.project.id, issueID }))
+          }
+          onOpenActivityLink={(link) =>
+            void perform("Opening link…", async () => {
+              const url = activityLink(link)
+              if (!url) throw new Error("This activity link is invalid.")
+              if (/^(?:\/|[a-zA-Z]:[\\/])/.test(url)) {
+                if (!extensions.files)
+                  throw new Error("This host cannot open local files. Open the artifact path in your file browser.")
+                await extensions.files.open(url)
+                return
+              }
+              const result = await app.openLink({ url })
+              if (result.isError) throw new Error("The host could not open this link.")
             })
           }
-          onPlan={() =>
-            void perform(async () => {
-              await send(planningPrompt(board()!.project, `${draft()!.title}\n${draft()!.description}`), "new")
-              setDraft(undefined)
+          knownLabels={allCards.flatMap((item) => item.issue.labels ?? []).filter((label) => label !== REVIEW_LABEL)}
+          onReadData={async (issueID) => {
+            const result = await call<{ issue: { raw: Record<string, unknown> } }>("issue_context", {
+              projectID: board.project.id,
+              issueID,
+              intent: "discuss",
+            })
+            return result.issue.raw
+          }}
+          error={deleting ? "" : error}
+          notice={notice}
+          editDraft={draft?.issueID === card.issue.id ? draft : undefined}
+          onDraftChange={setDraft}
+          onDraftSave={() => saveDraft()}
+          onDraftClose={() => closeDraft(false)}
+          onDraftError={setError}
+          notes={noteDrafts[noteKey] ?? ""}
+          onNotes={(value) => setNoteDrafts((notes) => ({ ...notes, [noteKey]: value }))}
+          onClose={() => {
+            if (draft?.issueID) closeDraft(true)
+            setSelected(undefined)
+            clearFeedback()
+          }}
+          onSelect={select}
+          onReveal={
+            cards.some((item) => item.issue.id === card.issue.id)
+              ? undefined
+              : () => {
+                  clearFilters()
+                  setView("board")
+                }
+          }
+          onEdit={() => {
+            const original = {
+              title: card.issue.title,
+              description: card.issue.description ?? "",
+              priority: Number(card.issue.priority ?? 2),
+              type: String(card.issue.raw.issue_type ?? "task"),
+              labels: (card.issue.labels ?? []).filter((label) => label !== REVIEW_LABEL),
+            }
+            openDraft(savedDrafts[draftKey(card.issue.id)] ?? { ...original, issueID: card.issue.id, original })
+          }}
+          previous={cards[cards.findIndex((item) => item.issue.id === card.issue.id) - 1]?.issue.id}
+          next={cards[cards.findIndex((item) => item.issue.id === card.issue.id) + 1]?.issue.id}
+          onProperty={(value) =>
+            void perform(
+              "Updating issue…",
+              async () => {
+                accept(
+                  await call<Snapshot>("issue_update", {
+                    projectID: board.project.id,
+                    issueID: card.issue.id,
+                    ...value,
+                  }),
+                )
+                setNotice("Issue updated.")
+              },
+              () => document.getElementById(value.type === undefined ? "issue-priority" : "issue-type"),
+            )
+          }
+          onStatus={(status) => update(card.issue.id, status)}
+          onHandoff={() =>
+            openChat(
+              card.issue.id,
+              card.issue.blocked ||
+                isDeferred(card) ||
+                extraStatus(card) ||
+                ["needs_review", "closed"].includes(card.column)
+                ? "discuss"
+                : "work",
+            )
+          }
+          onAttach={() => void perform("Attaching issue…", attach)}
+          onCopy={() => void copy(card.issue.id, "Issue ID copied.")}
+          onDelete={() => {
+            clearFeedback()
+            setDeleting({
+              projectID: board.project.id,
+              issueID: card.issue.id,
+              title: card.issue.title,
+              project: projectName,
+              relationships: board.graph.dependencies.filter(
+                (edge) => edge.fromIssueID === card.issue.id || edge.toIssueID === card.issue.id,
+              ).length,
+            })
+          }}
+          onCopyData={(value) => void copy(value, "Issue data copied.")}
+          onDependency={(id, action) =>
+            void perform(action === "add" ? "Adding prerequisite…" : "Removing prerequisite…", async () => {
+              accept(
+                await call<Snapshot>("dependency_update", {
+                  projectID: board.project.id,
+                  issueID: card.issue.id,
+                  dependsOnID: id,
+                  action,
+                }),
+              )
+              setNotice(action === "add" ? "Prerequisite added." : "Prerequisite removed.")
+            })
+          }
+          onAddNote={() => {
+            if (!noteDrafts[noteKey]?.trim()) return
+            void perform("Adding note…", async () => {
+              accept(
+                await call<Snapshot>("issue_update", {
+                  projectID: board.project.id,
+                  issueID: card.issue.id,
+                  notes: noteDrafts[noteKey].trim(),
+                }),
+              )
+              setNoteDrafts((value) => ({ ...value, [noteKey]: "" }))
+              setNotice("Note added.")
+            })
+          }}
+        />
+      )}
+      {deleting && (
+        <DeleteIssueDialog
+          {...deleting}
+          busy={!!busy}
+          error={error}
+          onCancel={() => {
+            setDeleting(undefined)
+            clearFeedback()
+          }}
+          onDelete={() =>
+            void perform("Deleting issue…", async () => {
+              const value = await call<Snapshot>("issue_delete", {
+                projectID: deleting.projectID,
+                issueID: deleting.issueID,
+                confirmed: true,
+              })
+              accept(value)
+              setSelected(undefined)
+              setDeleting(undefined)
+              if (!value.board) setChoosing(true)
+              if (epic === deleting.issueID) setEpic("all")
+              const key = `${deleting.projectID}:${deleting.issueID}`
+              setSavedDrafts((drafts) => Object.fromEntries(Object.entries(drafts).filter(([id]) => id !== key)))
+              setNoteDrafts((notes) => Object.fromEntries(Object.entries(notes).filter(([id]) => id !== key)))
+              setNotice(`Deleted ${deleting.issueID}.`)
             })
           }
         />
-      </Show>
-      <Show when={busy()}>
-        <span class="saving" role="status">
-          Updating…
-        </span>
-      </Show>
+      )}
+      {draft && board && !draft.issueID && (
+        <IssueComposer
+          draft={draft}
+          busy={!!busy}
+          error={error}
+          canPlan={ready && !!extensions.message}
+          knownLabels={allCards.flatMap((item) => item.issue.labels ?? []).filter((label) => label !== REVIEW_LABEL)}
+          project={projectName}
+          onChange={setDraft}
+          onClose={() => closeDraft(true)}
+          onDiscard={() => closeDraft(false)}
+          onError={setError}
+          onSave={saveDraft}
+          onPlan={() =>
+            void perform("Sending planning request…", async () => {
+              if (
+                (await send(planningPrompt(board.project, `${draft.title}\n${draft.description}`), "new")) ===
+                "cancelled"
+              )
+                return
+              const hasDraft = !!draft.title.trim() || !!draft.description.trim() || !!draft.labels?.length
+              setSavedDrafts((values) => {
+                const next = { ...values }
+                if (hasDraft) next[draftKey()] = draft
+                if (!hasDraft) delete next[draftKey()]
+                return next
+              })
+              setDraft(undefined)
+              setNotice(
+                hasDraft
+                  ? "Planning request sent to ChatGPT. Resume your saved draft from New issue."
+                  : "Sent a request to a new chat to inspect this project and suggest useful work.",
+              )
+            })
+          }
+        />
+      )}
+      {setup && (
+        <Modal
+          title={setup.tracker === "unavailable" ? "Folder unavailable" : `Set up ${setup.name}`}
+          subtitle={
+            setup.tracker === "unavailable"
+              ? "Reconnect the folder or choose another path"
+              : "Create an issue board for this local folder"
+          }
+          busy={!!busy}
+          onClose={() => {
+            setSetup(undefined)
+            clearFeedback()
+          }}
+          error={error}
+          notice={notice}
+          footer={
+            setup.tracker === "unavailable" ? (
+              <ActionButton
+                size="lg"
+                disabled={!!busy}
+                onClick={() =>
+                  void perform("Checking folder…", async () => {
+                    await refresh()
+                    setSetup(undefined)
+                  })
+                }
+              >
+                Refresh projects
+              </ActionButton>
+            ) : (
+              <>
+                <ActionButton
+                  variant="outline"
+                  size="lg"
+                  disabled={!!busy}
+                  onClick={() =>
+                    void copy(setupPrompt(setup.directory), "Setup request copied. Paste it into a chat to continue.")
+                  }
+                >
+                  <Copy />
+                  Copy setup request
+                </ActionButton>
+                <ActionButton
+                  size="lg"
+                  disabled={!!busy || !ready}
+                  onClick={() =>
+                    void perform(
+                      setupRequestSent === setup.directory ? "Checking folder…" : "Opening setup chat…",
+                      async () => {
+                        if (setupRequestSent === setup.directory) {
+                          const project = await call<{ directory: string; name: string; tracker: TrackerStatus }>(
+                            "project_inspect",
+                            { directory: setup.directory },
+                          )
+                          if (project.tracker !== "present") {
+                            setNotice("Still waiting for setup. Finish it in chat, then check again.")
+                            return
+                          }
+                          accept(await call<Snapshot>("project_connect", { directory: setup.directory }))
+                          clearFilters()
+                          setChoosing(false)
+                          setSetup(undefined)
+                          setSetupRequestSent("")
+                          return
+                        }
+                        if (
+                          (await send(setupPrompt(setup.directory), extensions.message ? "new" : "active")) ===
+                          "cancelled"
+                        )
+                          return
+                        setSetupRequestSent(setup.directory)
+                        setNotice("Setup request sent. Finish setup in ChatGPT, then check for your board here.")
+                      },
+                    )
+                  }
+                >
+                  <ExternalLink />
+                  {setupRequestSent === setup.directory
+                    ? "Check for board"
+                    : extensions.message
+                      ? "Set up in new chat"
+                      : "Set up in this chat"}
+                </ActionButton>
+              </>
+            )
+          }
+        >
+          <div className="setup-intro">
+            {setup.tracker === "unavailable" ? <Unlink aria-hidden="true" /> : <FolderPlus aria-hidden="true" />}
+            <p>
+              {setup.tracker === "unavailable"
+                ? "This folder cannot be reached. Reconnect its drive or check the path, then refresh your projects."
+                : "This folder does not have an issue board yet. ChatGPT can set up the local tracker and open the board for you."}
+            </p>
+            <code>{setup.directory}</code>
+          </div>
+          {setup.tracker !== "unavailable" && (
+            <p className="hint">
+              The board stores tasks and prerequisites in your project folder using Beads. Setup starts only when you
+              send the request to ChatGPT.
+            </p>
+          )}
+        </Modal>
+      )}
+      {!busy && !modal && !card && notice && (
+        <div className="success-toast">
+          <Feedback notice={notice} onDismiss={() => setNotice("")} />
+        </div>
+      )}
+      {busy && (
+        <div className="operation-status" role="status">
+          {busy}
+        </div>
+      )}
     </main>
   )
 }
 
 const root = document.getElementById("root")
 if (!root) throw new Error("AgentBoard root element is missing.")
-render(() => <Workspace />, root)
+createRoot(root).render(<Workspace />)

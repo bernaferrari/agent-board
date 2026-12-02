@@ -1,0 +1,41 @@
+/* Match the original 12px/4px lane header and 8px stack inset without
+   inheriting heading margins or letting a classic scrollbar shift cards. */
+:is(.kanban, .board-drag-preview) > .column > h2 {
+  margin: 0;
+  padding: 12px 4px 4px;
+}
+:is(.kanban, .board-drag-preview) .lane-title {
+  position: relative;
+  min-height: 20px;
+  padding: 0;
+}
+:is(.kanban, .board-drag-preview) .lane-title::before {
+  content: "";
+  position: absolute;
+  inset: -10px 0;
+}
+:is(.kanban, .board-drag-preview) .column-cards {
+  padding-top: 8px;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable both-edges;
+}
+@media (pointer: coarse) {
+  :is(.kanban, .board-drag-preview) .lane-title {
+    min-height: 44px;
+  }
+  :is(.kanban, .board-drag-preview) .lane-title::before {
+    inset: 0;
+  }
+}
+
+.card-open .issue-badges .priority-2 {
+  background: transparent;
+  border-color: transparent;
+  color: var(--board-muted);
+}
+@media (hover: hover) and (pointer: fine) {
+  .issue-card:not(:hover):not(:focus-within):not(.is-selected) .card-chat {
+    opacity: 0;
+    pointer-events: none;
+  }
+}

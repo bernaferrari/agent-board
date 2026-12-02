@@ -1,0 +1,9 @@
+.editor-form .composer-title[data-slot="textarea"] {
+  min-height: 40px;
+  max-height: 112px;
+  padding-block: 7px;
+  line-height: 24px;
+  resize: none;
+  overflow-y: auto;
+  background: var(--board-bg);
+}

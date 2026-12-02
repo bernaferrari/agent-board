@@ -1,0 +1,113 @@
+.details-modal .sheet-actions {
+  gap: 4px;
+}
+@media (min-width: 660px) {
+  .details-modal .sheet-summary {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr) minmax(0, 1.1fr);
+    gap: 6px;
+  }
+}
+.details-modal .sheet-summary [data-slot="select-trigger"] {
+  height: auto;
+  min-height: 36px;
+  padding-inline: 6px;
+  gap: 4px;
+  white-space: normal;
+}
+.details-modal .sheet-summary [data-slot="select-value"] {
+  min-width: 0;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+  -webkit-line-clamp: unset;
+}
+.details-modal .sheet-summary [data-slot="select-trigger"] .issue-marker .type-badge {
+  padding: 0;
+  min-height: 14px;
+  line-height: 14px;
+  border: 0;
+  background: transparent;
+}
+.sheet-navigation-menu {
+  display: grid;
+  border-top: 1px solid var(--board-line);
+  margin-top: 4px;
+  padding-top: 4px;
+}
+.sheet-data-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 36px;
+  color: var(--board-muted);
+  font-size: 12px;
+}
+.sheet-data-heading svg {
+  width: 16px;
+  height: 16px;
+}
+.sheet-data-panel .issue-data {
+  margin-top: 8px;
+  line-height: 1.6;
+  border: 1px solid var(--board-line);
+  overflow: auto;
+}
+.sheet-data-panel .issue-data:focus-visible {
+  outline: 2px solid var(--board-text);
+  outline-offset: 2px;
+}
+.details-modal .sheet-tabs {
+  flex-wrap: wrap;
+}
+.dependency-group + .dependency-group {
+  margin-top: 12px;
+}
+.sheet-inline-editor {
+  padding: 8px 0 4px;
+}
+.sheet-inline-editor .composer-properties {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.sheet-inline-editor .composer-labels {
+  grid-column: 1 / -1;
+}
+.sheet-inline-editor .composer-property [data-slot="select-trigger"] {
+  width: 100%;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--board-line);
+  border-radius: 8px;
+  font-size: 13px;
+  background: var(--board-bg);
+}
+.details-modal .sheet-tabs button:disabled {
+  color: var(--board-muted);
+  opacity: 0.55;
+}
+.dependency-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.dependency-meta code {
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.dependency-meta .hint {
+  font-size: 11px;
+}
+.dependency-preview {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  overflow: hidden;
+  line-height: 1.4;
+}
+.issue-data-error {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}

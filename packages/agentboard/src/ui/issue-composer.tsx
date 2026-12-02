@@ -1,9 +1,21 @@
-import { For, onCleanup, onMount, Show } from "solid-js"
-import { IssueType } from "../types"
+import { useLayoutEffect, useRef, useState } from "react"
+import { Combobox } from "@base-ui/react/combobox"
+import { Popover } from "@base-ui/react/popover"
+import { ChevronDown, EyeIcon, PencilIcon, Paperclip, MessageSquare, Tag, X } from "lucide-react"
+import { HostPopoverPositioner, useHostCollisionPadding } from "./host-layout"
+import { RichText } from "./rich-text"
+import { ActionButton } from "../components/ui/button"
+import { Textarea } from "../components/ui/textarea"
+import { Picker } from "./controls"
 import type { IssueDraft } from "./drop"
 import { draftFromDrop } from "./drop"
-
-export const PRIORITIES = ["P0 · Urgent", "P1 · High", "P2 · Normal", "P3 · Low", "P4 · Backlog"]
+import { IssueType } from "../types"
+import { PRIORITIES, priorityLabel, typeLabel } from "./presentation"
+import { IssueTypeMarker, PriorityMarker } from "./issue-badges"
+import { Modal } from "./modal"
+import { labelSuggestions, labelToAdd } from "./issue-labels"
+import "./issue-labels.css"
+import "./composer-title.css"
 
 export function IssueComposer(props: {
   draft: IssueDraft
@@ -11,32 +23,184 @@ export function IssueComposer(props: {
   error: string
   canPlan: boolean
   project: string
+  knownLabels?: string[]
   onChange: (draft: IssueDraft) => void
   onClose: () => void
-  onSave: () => void
-  onPlan: () => void
+  onDiscard: () => void
   onError: (message: string) => void
+  onSave: (openChat?: boolean) => void
+  onPlan: () => void
 }) {
-  const dialog = { current: undefined as HTMLDialogElement | undefined }
-  const title = { current: undefined as HTMLInputElement | undefined }
-  const previous = document.activeElement
-  onCleanup(() => {
-    dialog.current?.close()
-    // The parent finishes its pending action before controls become focusable again.
-    setTimeout(() => {
-      if (previous instanceof HTMLElement && previous.isConnected) previous.focus()
-    }, 0)
-  })
-  onMount(() => {
-    dialog.current?.showModal()
-    if (matchMedia("(pointer: fine)").matches) title.current?.focus()
-  })
-  const fileInput = { current: undefined as HTMLInputElement | undefined }
-  const importBrief = (transfer: { files: ArrayLike<File>; getData: (type: string) => string }) => {
-    return draftFromDrop(transfer)
+  const [more, setMore] = useState(false)
+  const discarding = useRef(false)
+  return (
+    <Modal
+      title={props.draft.issueID ? "Edit issue" : "New issue"}
+      subtitle={`${props.draft.issueID ? "Project" : "Create in"}: ${props.project}`}
+      busy={props.busy}
+      onClose={props.onClose}
+      error={props.error}
+      className="composer-modal"
+      footer={
+        <>
+          <ActionButton
+            variant="ghost"
+            size="lg"
+            disabled={props.busy}
+            title="Close and keep your draft"
+            onClick={props.onClose}
+          >
+            Close
+          </ActionButton>
+          <div className="composer-submit-group">
+            <ActionButton
+              size="lg"
+              type="submit"
+              form="issue-editor"
+              disabled={props.busy || !props.draft.title.trim()}
+              aria-busy={props.busy}
+            >
+              {props.busy ? "Saving…" : props.draft.issueID ? "Save changes" : "Create issue"}
+              <kbd className="composer-shortcut" aria-hidden="true">
+                {navigator.platform.includes("Mac") ? "⌘" : "Ctrl"} ↵
+              </kbd>
+            </ActionButton>
+            <Popover.Root open={more} onOpenChange={setMore}>
+              <Popover.Trigger
+                render={
+                  <ActionButton
+                    size="icon-lg"
+                    disabled={
+                      props.busy ||
+                      (!props.canPlan &&
+                        !props.draft.title.trim() &&
+                        !props.draft.description.trim() &&
+                        !props.draft.labels?.length)
+                    }
+                    aria-label="More creation options"
+                  >
+                    <ChevronDown />
+                  </ActionButton>
+                }
+              />
+              <Popover.Portal>
+                <HostPopoverPositioner side="top" sideOffset={8} align="end" className="popover-positioner">
+                  <Popover.Popup className="issue-actions-menu" finalFocus={() => !discarding.current}>
+                    {!props.draft.issueID && props.canPlan && (
+                      <>
+                        <ActionButton
+                          variant="ghost"
+                          size="lg"
+                          disabled={props.busy || !props.draft.title.trim()}
+                          title="Create one issue, then start a new chat"
+                          onClick={() => {
+                            setMore(false)
+                            props.onSave(true)
+                          }}
+                        >
+                          <MessageSquare /> Create & chat
+                        </ActionButton>
+                        <ActionButton
+                          variant="ghost"
+                          size="lg"
+                          disabled={props.busy}
+                          title={
+                            props.draft.title.trim() || props.draft.description.trim()
+                              ? "Plan this draft in a new chat without creating an issue"
+                              : "Ask ChatGPT to inspect this project and suggest useful work"
+                          }
+                          onClick={() => {
+                            setMore(false)
+                            props.onPlan()
+                          }}
+                        >
+                          {props.draft.title.trim() || props.draft.description.trim() ? "Plan in chat" : "Suggest work"}
+                        </ActionButton>
+                      </>
+                    )}
+                    <ActionButton
+                      variant="ghost"
+                      size="lg"
+                      disabled={props.busy}
+                      onClick={() => {
+                        discarding.current = true
+                        props.onDiscard()
+                      }}
+                    >
+                      Discard draft
+                    </ActionButton>
+                  </Popover.Popup>
+                </HostPopoverPositioner>
+              </Popover.Portal>
+            </Popover.Root>
+          </div>
+        </>
+      }
+    >
+      <IssueEditor
+        draft={props.draft}
+        busy={props.busy}
+        knownLabels={props.knownLabels}
+        onChange={props.onChange}
+        onError={props.onError}
+        onSave={() => props.onSave()}
+      />
+    </Modal>
+  )
+}
+
+export function IssueEditor(props: {
+  draft: IssueDraft
+  busy: boolean
+  knownLabels?: string[]
+  onChange: (draft: IssueDraft) => void
+  onError: (message: string) => void
+  onSave: () => void
+}) {
+  const fileInput = useRef<HTMLInputElement>(null)
+  const titleInput = useRef<HTMLTextAreaElement>(null)
+  const [label, setLabel] = useState("")
+  const [labelOpen, setLabelOpen] = useState(false)
+  const [tagging, setTagging] = useState(!!props.draft.labels?.length)
+  const [preview, setPreview] = useState(false)
+  const [dragging, setDragging] = useState(false)
+  useLayoutEffect(() => {
+    const input = titleInput.current
+    if (!input) return
+    const resize = () => {
+      input.style.height = "auto"
+      input.style.height = `${input.scrollHeight + input.offsetHeight - input.clientHeight}px`
+    }
+    resize()
+    let width = input.clientWidth
+    const observer = new ResizeObserver(() => {
+      if (input.clientWidth === width) return
+      width = input.clientWidth
+      resize()
+    })
+    observer.observe(input)
+    return () => observer.disconnect()
+  }, [props.draft.title])
+  const highlightedLabel = useRef<string | undefined>(undefined)
+  const collisionPadding = useHostCollisionPadding()
+  const suggestions = labelSuggestions(props.knownLabels ?? [], props.draft.labels ?? [], label)
+  const addLabel = (input: string) => {
+    try {
+      const value = labelToAdd(input)
+      if (!value) return
+      props.onChange({ ...props.draft, labels: [...new Set([...(props.draft.labels ?? []), value])] })
+      setLabel("")
+      setLabelOpen(false)
+    } catch (cause) {
+      props.onError(cause instanceof Error ? cause.message : String(cause))
+    }
+  }
+  const importBrief = async (transfer: Parameters<typeof draftFromDrop>[0]) => {
+    setPreview(false)
+    await draftFromDrop(transfer)
       .then((incoming) => {
         const description =
-          props.draft.title.trim() || props.draft.description.trim()
+          props.draft.title || props.draft.description
             ? [props.draft.description, incoming.title, incoming.description].filter(Boolean).join("\n\n")
             : incoming.description
         if (description.length > 50000) throw new Error("Keep the combined description under 50,000 characters.")
@@ -45,148 +209,250 @@ export function IssueComposer(props: {
       .catch((cause: unknown) => props.onError(cause instanceof Error ? cause.message : String(cause)))
   }
   return (
-    <dialog
-      class="composer"
-      ref={(element) => (dialog.current = element)}
-      aria-labelledby="create-heading"
-      onClose={props.onClose}
-      onCancel={(event) => {
-        if (props.busy) event.preventDefault()
+    <form
+      id="issue-editor"
+      className={`editor-form ${dragging ? "editor-dragging" : ""}`}
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (!props.busy && props.draft.title.trim()) props.onSave()
+      }}
+      onDragOver={(event) => {
+        if (props.busy || props.draft.issueID) return
+        event.preventDefault()
+        setDragging(true)
+      }}
+      onDragLeave={(event) => {
+        if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget))
+          setDragging(false)
+      }}
+      onDrop={(event) => {
+        setDragging(false)
+        if (props.busy || props.draft.issueID) return
+        event.preventDefault()
+        event.stopPropagation()
+        void importBrief(event.dataTransfer)
+      }}
+      onKeyDown={(event) => {
+        if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+          event.preventDefault()
+          if (!props.busy) event.currentTarget.requestSubmit()
+        }
       }}
     >
-      <div class="drawer-top">
-        <div>
-          <h2 id="create-heading">{props.draft.issueID ? "Edit issue" : "New issue"}</h2>
-          <p class="hint">{props.project}</p>
-        </div>
-        <button
-          class="icon-button"
-          disabled={props.busy}
-          aria-label="Close issue editor"
-          onClick={() => dialog.current?.close()}
-        >
-          ×
-        </button>
-      </div>
-      <Show when={props.error}>
-        <p class="dialog-message error" role="alert">
-          {props.error}
-        </p>
-      </Show>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault()
-          props.onSave()
-        }}
-        onKeyDown={(event) => {
-          if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
-            event.preventDefault()
-            event.currentTarget.requestSubmit()
-          }
-        }}
-      >
-        <label for="new-title">Title</label>
-        <input
-          ref={(element) => (title.current = element)}
-          id="new-title"
-          value={props.draft.title}
-          onInput={(event) => props.onChange({ ...props.draft, title: event.currentTarget.value })}
-          placeholder="What needs to be done?"
-          required
-          maxlength="500"
-          disabled={props.busy}
-          autocomplete="off"
-        />
-        <label for="new-description">
-          Description <span class="hint">Optional</span>
+      <div className="field">
+        <label htmlFor="new-title" className="composer-field-label">
+          Title
         </label>
-        <textarea
-          id="new-description"
-          value={props.draft.description}
-          maxlength="50000"
+        <Textarea
+          id="new-title"
+          ref={titleInput}
+          rows={1}
+          className="composer-title"
+          value={props.draft.title}
+          autoFocus
+          autoComplete="off"
+          onChange={(event) => props.onChange({ ...props.draft, title: event.target.value })}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing || event.key !== "Enter" || event.shiftKey) return
+            event.preventDefault()
+            event.stopPropagation()
+            if (!props.busy) event.currentTarget.form?.requestSubmit()
+          }}
+          placeholder="Give this issue a clear title"
+          required
+          maxLength={500}
           disabled={props.busy}
-          onInput={(event) => props.onChange({ ...props.draft, description: event.currentTarget.value })}
-          placeholder="Why it matters, useful context, and what done looks like"
         />
-        <Show when={!props.draft.issueID}>
-          <div
-            class="draft-drop"
-            onDragOver={(event) => {
-              if (!props.busy) event.preventDefault()
-            }}
-            onDrop={(event) => {
-              event.preventDefault()
-              event.stopPropagation()
-              if (props.busy || !event.dataTransfer) return
-              void importBrief(event.dataTransfer)
-            }}
-          >
-            <span>Drop text or a Markdown file.</span>
-            <button type="button" disabled={props.busy} onClick={() => fileInput.current?.click()}>
-              Choose file
-            </button>
-            <input
-              hidden
-              ref={(element) => (fileInput.current = element)}
-              type="file"
-              accept=".md,.markdown,.txt"
-              aria-label="Issue brief"
-              onChange={(event) => {
-                const element = event.currentTarget
-                if (element.files?.length) void importBrief({ files: element.files, getData: () => "" })
-                element.value = ""
-              }}
+      </div>
+      <div className="field">
+        <label htmlFor="new-description" className="composer-field-label">
+          Description <span>Optional</span>
+        </label>
+        <div className="composer-description">
+          {preview ? (
+            <div className="draft-preview" role="region" aria-label="Description preview">
+              <RichText>{props.draft.description}</RichText>
+            </div>
+          ) : (
+            <Textarea
+              id="new-description"
+              rows={3}
+              value={props.draft.description}
+              maxLength={50000}
+              disabled={props.busy}
+              onChange={(event) => props.onChange({ ...props.draft, description: event.target.value })}
+              placeholder="Context, constraints, and what done looks like…"
             />
+          )}
+          {dragging && (
+            <p className="composer-drop-hint" role="status">
+              Drop text to add it to this issue
+            </p>
+          )}
+          <div className="composer-editor-tools">
+            {!props.draft.issueID && (
+              <>
+                <ActionButton
+                  variant="ghost"
+                  size="sm"
+                  disabled={props.busy}
+                  title="Append a Markdown or text file to the description"
+                  onClick={() => fileInput.current?.click()}
+                >
+                  <Paperclip /> Import text
+                </ActionButton>
+                <input
+                  hidden
+                  ref={fileInput}
+                  type="file"
+                  accept=".md,.markdown,.txt"
+                  aria-label="Issue brief"
+                  onChange={(event) => {
+                    if (event.target.files?.length) void importBrief({ files: event.target.files, getData: () => "" })
+                    event.target.value = ""
+                  }}
+                />
+              </>
+            )}
+            <span className="composer-markdown-hint">Markdown</span>
+            {!!props.draft.description.trim() && (
+              <ActionButton
+                variant="ghost"
+                size="sm"
+                disabled={props.busy}
+                aria-label={preview ? "Write description" : "Preview description"}
+                aria-pressed={preview}
+                onClick={() => setPreview((value) => !value)}
+              >
+                {preview ? <PencilIcon /> : <EyeIcon />} {preview ? "Write" : "Preview"}
+              </ActionButton>
+            )}
           </div>
-        </Show>
-        <div class="composer-properties">
-          <label>
-            Priority
-            <select
-              disabled={props.busy}
-              value={props.draft.priority}
-              onChange={(event) => props.onChange({ ...props.draft, priority: Number(event.currentTarget.value) })}
-            >
-              <For each={PRIORITIES}>{(label, index) => <option value={index()}>{label}</option>}</For>
-            </select>
-          </label>
-          <label>
-            Type
-            <select
-              disabled={props.busy}
-              value={props.draft.type}
-              onChange={(event) => props.onChange({ ...props.draft, type: event.currentTarget.value })}
-            >
-              <Show when={!IssueType.options.some((value) => value === props.draft.type)}>
-                <option value={props.draft.type}>{props.draft.type}</option>
-              </Show>
-              <For each={IssueType.options}>
-                {(value) => <option value={value}>{value[0].toUpperCase() + value.slice(1)}</option>}
-              </For>
-            </select>
-          </label>
         </div>
-        <div class="composer-actions">
-          <Show when={!props.draft.issueID}>
-            <button
-              type="button"
-              disabled={props.busy || !props.draft.title.trim() || !props.canPlan}
-              title={
-                props.canPlan
-                  ? "Discuss this draft in a new ChatGPT conversation"
-                  : "New-chat handoff is unavailable in this host"
-              }
-              onClick={props.onPlan}
-            >
-              Plan in ChatGPT ↗
-            </button>
-          </Show>
-          <button class="primary" disabled={props.busy || !props.draft.title.trim()}>
-            {props.busy ? "Saving…" : props.draft.issueID ? "Save changes" : "Create issue"}
-          </button>
+      </div>
+      <div className="composer-properties">
+        <div className="composer-property">
+          <label htmlFor="new-type">Type</label>
+          <Picker
+            compact
+            id="new-type"
+            value={props.draft.type}
+            disabled={props.busy}
+            options={Array.from(new Set([...IssueType.options, props.draft.type])).map((value) => ({
+              value,
+              label: typeLabel(value),
+              icon: <IssueTypeMarker type={value} />,
+            }))}
+            onChange={(option) => props.onChange({ ...props.draft, type: option.value })}
+          />
         </div>
-        <p class="hint form-shortcut">{navigator.platform.includes("Mac") ? "⌘" : "Ctrl"} + Enter to save</p>
-      </form>
-    </dialog>
+        <div className="composer-property">
+          <label htmlFor="new-priority">Priority</label>
+          <Picker
+            compact
+            id="new-priority"
+            value={String(props.draft.priority)}
+            disabled={props.busy}
+            options={PRIORITIES.map((_, index) => ({
+              value: String(index),
+              label: priorityLabel(index),
+              icon: <PriorityMarker priority={index} />,
+            }))}
+            onChange={(option) => props.onChange({ ...props.draft, priority: Number(option.value) })}
+          />
+        </div>
+        <div className="composer-labels">
+          {!tagging && (
+            <ActionButton variant="ghost" size="sm" disabled={props.busy} onClick={() => setTagging(true)}>
+              <Tag /> Add labels
+            </ActionButton>
+          )}
+          {tagging && (
+            <>
+              {(props.draft.labels ?? []).map((value) => (
+                <span className="composer-label-chip" key={value}>
+                  {value}
+                  <button
+                    type="button"
+                    disabled={props.busy}
+                    aria-label={`Remove label ${value}`}
+                    onClick={() =>
+                      props.onChange({ ...props.draft, labels: props.draft.labels?.filter((item) => item !== value) })
+                    }
+                  >
+                    <X />
+                  </button>
+                </span>
+              ))}
+              <Combobox.Root
+                multiple
+                items={suggestions}
+                filter={null}
+                value={props.draft.labels ?? []}
+                inputValue={label}
+                open={labelOpen}
+                onOpenChange={setLabelOpen}
+                onInputValueChange={setLabel}
+                onItemHighlighted={(value) => {
+                  highlightedLabel.current = value
+                }}
+                onValueChange={(values) => {
+                  props.onChange({ ...props.draft, labels: values })
+                  setLabel("")
+                  setLabelOpen(false)
+                }}
+              >
+                <Combobox.Input
+                  data-slot="input"
+                  className="composer-label-input"
+                  autoFocus={!props.draft.labels?.length}
+                  aria-label="Add label"
+                  placeholder="Add label…"
+                  disabled={props.busy}
+                  maxLength={100}
+                  onKeyDown={(event) => {
+                    if (event.nativeEvent.isComposing) return
+                    // Escape outside the suggestion list must preserve the draft's selected labels.
+                    if (event.key === "Escape" && !labelOpen) event.preventBaseUIHandler()
+                    if (event.key === "Backspace" && !label && props.draft.labels?.length) {
+                      event.preventBaseUIHandler()
+                      event.preventDefault()
+                      props.onChange({ ...props.draft, labels: props.draft.labels.slice(0, -1) })
+                      return
+                    }
+                    if (!["Enter", "Tab", ","].includes(event.key) || !label.trim()) return
+                    if (event.key === "Enter" && highlightedLabel.current && !event.metaKey && !event.ctrlKey) return
+                    event.preventBaseUIHandler()
+                    event.preventDefault()
+                    event.stopPropagation()
+                    addLabel(label)
+                  }}
+                />
+                <Combobox.Portal>
+                  <Combobox.Positioner
+                    sideOffset={6}
+                    align="start"
+                    collisionPadding={collisionPadding}
+                    className="label-suggestions-positioner"
+                  >
+                    <Combobox.Popup className="label-suggestions-popup">
+                      <Combobox.List>
+                        {(value: string) => (
+                          <Combobox.Item key={value} value={value} className="label-suggestion">
+                            <Tag aria-hidden="true" />
+                            {value}
+                          </Combobox.Item>
+                        )}
+                      </Combobox.List>
+                    </Combobox.Popup>
+                  </Combobox.Positioner>
+                </Combobox.Portal>
+              </Combobox.Root>
+              <span className="hint">Enter or Tab to add</span>
+            </>
+          )}
+        </div>
+      </div>
+    </form>
   )
 }

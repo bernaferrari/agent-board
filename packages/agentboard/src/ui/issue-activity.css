@@ -1,0 +1,113 @@
+.issue-activity .activity-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+}
+.issue-activity .activity-heading p {
+  margin: 0;
+  font-size: 12px;
+}
+.issue-activity .activity-heading svg,
+.issue-activity .activity-links svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.issue-activity .activity-empty {
+  margin: 16px 0;
+  min-height: 56px;
+  line-height: 1.6;
+}
+.issue-activity .activity-error {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  margin: 12px 0;
+}
+.issue-activity .activity-error p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.issue-activity .activity-limit {
+  margin: 8px 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.issue-activity .activity-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.issue-activity .activity-entry {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 10px;
+  padding: 16px 0;
+}
+.issue-activity .activity-entry + .activity-entry {
+  border-top: 1px solid var(--board-line);
+}
+.issue-activity .activity-icon {
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  color: var(--board-muted);
+}
+.issue-activity .activity-completed .activity-icon {
+  color: var(--issue-green);
+}
+.issue-activity .activity-blocked .activity-icon,
+.issue-activity .activity-failed .activity-icon {
+  color: var(--issue-red);
+}
+.issue-activity .activity-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin-bottom: 6px;
+  font-size: 12px;
+  line-height: 20px;
+}
+.issue-activity .activity-meta strong {
+  font-weight: 500;
+}
+.issue-activity .activity-meta time {
+  color: var(--board-muted);
+  font-variant-numeric: tabular-nums;
+}
+.issue-activity .activity-body {
+  min-width: 0;
+}
+.issue-activity .activity-body .issue-markdown > :first-child {
+  margin-top: 0;
+}
+.issue-activity .activity-body .issue-markdown > :last-child {
+  margin-bottom: 0;
+}
+.issue-activity .activity-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  margin-top: 8px;
+}
+.issue-activity .activity-links [data-slot="button"] {
+  max-width: 100%;
+  min-height: 40px;
+  padding-inline: 8px;
+}
+.issue-activity .activity-links [data-slot="button"] span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (pointer: coarse) {
+  .issue-activity .activity-heading [data-slot="button"],
+  .issue-activity .activity-links [data-slot="button"] {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

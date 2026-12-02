@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { Issue, Status, TrackerStatus } from "../types"
+import { BoardLayout, Issue, Status, TrackerStatus } from "../types"
 
 const project = z.object({ id: z.string(), name: z.string(), directory: z.string(), tracker: TrackerStatus.optional() })
 const snapshot = z.object({
@@ -10,6 +10,7 @@ const snapshot = z.object({
   board: z
     .object({
       project,
+      layout: BoardLayout.optional(),
       generatedAt: z.number(),
       columns: z.array(
         z.object({
@@ -24,8 +25,12 @@ const snapshot = z.object({
       }),
     })
     .nullable(),
+  writeCommitted: z.boolean().optional(),
   problem: z.string().optional(),
   projectProblem: z.string().optional(),
+  createdIssueID: z.string().min(1).optional(),
+  selectedIssueID: z.string().min(1).max(200).optional(),
+  folderPickerAvailable: z.boolean().optional(),
 })
 
 export function readToolData(result: {
@@ -41,7 +46,7 @@ export function readToolData(result: {
   if (result.structuredContent == null && !text)
     throw new Error("The desktop response did not include workspace data. Try loading again.")
   // Some host transports preserve JSON text but omit structuredContent.
-  // Reject unreadable responses before Solid's reactive state can be replaced.
+  // Reject unreadable responses before workspace state can be replaced.
   const data = result.structuredContent ?? parseText(text!)
   const parsed = z.record(z.string(), z.unknown()).safeParse(data)
   if (!parsed.success) throw new Error("The desktop returned unreadable workspace data. Try loading again.")

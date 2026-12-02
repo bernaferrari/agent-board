@@ -28,6 +28,8 @@ for (const asset of ["logo", "composerIcon"]) {
 }
 const html = await Bun.file(path.join(plugin, "dist/board.html")).text()
 if (/<script[^>]+src=|<link[^>]+href=/.test(html)) throw new Error("The board must be self-contained")
-if (html.match(/<script\b/gi)?.length !== 1 || html.match(/<\/script>/gi)?.length !== 1)
+// React includes an inert "<script>" string; count HTML elements outside the inline program.
+const scripts = [...html.matchAll(/<script\b[^>]*>[\s\S]*?<\/script>/gi)]
+if (scripts.length !== 1 || /<\/?script\b/i.test(html.replace(scripts[0][0], "")))
   throw new Error("Invalid inline script boundaries")
 console.log("Portable manifests, compatibility overlay, assets and self-contained UI validated")

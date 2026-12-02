@@ -1,5 +1,5 @@
 import { AppBridge, PostMessageTransport } from "@modelcontextprotocol/ext-apps/app-bridge"
-import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js"
+import { CallToolResultSchema, McpError } from "@modelcontextprotocol/sdk/types.js"
 import type { McpUiStyles } from "@modelcontextprotocol/ext-apps"
 
 // Deliberately distinct sample tokens expose any hardcoded widget colors.
@@ -62,15 +62,28 @@ const bridge = new AppBridge(
   { name: "AgentBoard test host", version: "1.0.0" },
   {
     serverTools: {},
-    updateModelContext: { text: {}, structuredContent: {} },
+    ...(new URLSearchParams(location.search).has("noContext")
+      ? {}
+      : {
+          updateModelContext: {
+            text: {},
+            ...(new URLSearchParams(location.search).has("textContextOnly") ? {} : { structuredContent: {} }),
+          },
+        }),
     message: { text: {} },
-    experimental: { "openai/message": {}, "openai/modelContext": {} },
+    openLinks: {},
+    experimental: new URLSearchParams(location.search).has("basicHost")
+      ? {}
+      : { "openai/message": {}, "openai/modelContext": {} },
   },
   {
     hostContext: {
       theme: new URLSearchParams(location.search).get("theme") === "dark" ? "dark" : "light",
       displayMode: "fullscreen",
       availableDisplayModes: ["fullscreen"],
+      safeAreaInsets: new URLSearchParams(location.search).has("insets")
+        ? { top: 24, right: 20, bottom: 180, left: 12 }
+        : { top: 0, right: 0, bottom: 0, left: 0 },
     },
   },
 )
@@ -99,12 +112,21 @@ async function tool(params: Record<string, unknown>) {
 }
 bridge.oncalltool = tool
 bridge.onmessage = async (params) => {
+  if (new URLSearchParams(location.search).has("messageCancel"))
+    throw new McpError(-32000, "Follow-up message was not confirmed")
   await fetch("/capture", { method: "POST", body: JSON.stringify({ kind: "message", params }) })
+  return new URLSearchParams(location.search).has("messageFailure") ? { isError: true } : {}
+}
+bridge.onopenlink = async (params) => {
+  await fetch("/capture", { method: "POST", body: JSON.stringify({ kind: "link", params }) })
   return {}
 }
 bridge.onupdatemodelcontext = async (params) => {
   await fetch("/capture", { method: "POST", body: JSON.stringify({ kind: "context", params }) })
-  return {}
+  const updateId = crypto.randomUUID()
+  if (!new URLSearchParams(location.search).has("basicHost"))
+    bridge.setHostContext({ "openai/modelContext": { ...params, updateId } })
+  return { _meta: { "openai/modelContext": { updateId } } }
 }
 bridge.oninitialized = async () => {
   if (new URLSearchParams(location.search).has("skipInitialResult")) return
@@ -124,7 +146,24 @@ transport.onmessage = (message, extra) => {
     void fetch("/capture", { method: "POST", body: JSON.stringify({ kind: "wire-message", params: message.params }) })
   forward?.(message, extra)
 }
-frame.src = "/board"
+frame.src = new URLSearchParams(location.search).has("motionProbe") ? "/board?motionProbe" : "/board"
+
+document.querySelector<HTMLButtonElement>("[data-issue-context]")?.addEventListener("click", () => {
+  const projectID = document.querySelector<HTMLInputElement>("[data-context-project]")!.value
+  const issueID = document.querySelector<HTMLInputElement>("[data-context-issue]")!.value
+  bridge.setHostContext({
+    "openai/modelContext": { updateId: crypto.randomUUID(), structuredContent: { agentboard: { projectID, issueID } } },
+  })
+})
+
+document.querySelector<HTMLButtonElement>("[data-composer-expand]")?.addEventListener("click", (event) => {
+  const button = event.currentTarget as HTMLButtonElement
+  const expanded = button.getAttribute("aria-expanded") !== "true"
+  button.setAttribute("aria-expanded", String(expanded))
+  button.textContent = expanded ? "Shrink test composer" : "Expand test composer"
+  button.closest<HTMLElement>("aside")!.style.height = expanded ? "200px" : "104px"
+  bridge.setHostContext({ safeAreaInsets: { top: 0, right: 0, bottom: expanded ? 224 : 0, left: 0 } })
+})
 
 document.querySelectorAll<HTMLButtonElement>("[data-theme]").forEach((button) => {
   button.addEventListener("click", () => {

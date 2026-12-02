@@ -1,0 +1,60 @@
+/* Pointer placement follows the historical board geometry; previews never take input. */
+.card-open,
+.lane-title {
+  touch-action: none;
+}
+.kanban.pointer-dragging,
+.kanban.pointer-dragging .card-open,
+.kanban.pointer-dragging .lane-title {
+  cursor: grabbing;
+  user-select: none;
+}
+.issue-card.is-pointer-drag-source,
+.column.is-pointer-drag-source {
+  display: none !important;
+}
+.column-cards {
+  flex: 1;
+}
+.board-drop-placeholder,
+.board-lane-placeholder {
+  flex: none;
+  box-sizing: border-box;
+  pointer-events: none;
+  border: 1px dashed var(--board-muted);
+  border-radius: 7px;
+  background: var(--board-hover);
+}
+.board-drop-placeholder {
+  overflow: hidden;
+  width: 100%;
+}
+.board-lane-placeholder {
+  min-height: 0;
+  border-radius: 10px;
+}
+.board-drag-preview {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 30;
+  pointer-events: none;
+  box-sizing: border-box;
+  overflow: hidden;
+  contain: layout style;
+  will-change: transform;
+  box-shadow: 0 8px 28px oklch(0 0 0 / 0.16);
+}
+.board-drag-preview > .issue-card {
+  height: 100%;
+}
+.board-drag-preview .card-open {
+  color: var(--board-text);
+  font-family: inherit;
+}
+.board-drag-preview .column {
+  height: 100%;
+}
+.board-drag-preview .column-cards {
+  overflow: hidden;
+}

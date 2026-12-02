@@ -1,0 +1,62 @@
+/* Host variables override these desktop fallbacks inline through the MCP theme bridge. */
+:root {
+  --font-sans:
+    ui-sans-serif, -apple-system, system-ui, "Segoe UI", "Noto Sans", "Helvetica", "Arial", "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol", sans-serif;
+  --font-mono:
+    ui-monospace, "SFMono-Regular", "SF Mono", "Menlo", "Monaco", "Consolas", "Liberation Mono", "DejaVu Sans Mono",
+    "Courier New", monospace;
+  --color-background-primary: #ffffff;
+  --color-background-secondary: #f9f9f9;
+  --color-surface-elevated: #ffffff;
+  --color-text-primary: #0d0d0d;
+  --color-text-secondary: #5d5d5d;
+  --color-text-tertiary: #8f8f8f;
+  --color-border-secondary-outline: rgb(0 0 0 / 16%);
+  --color-border-primary-outline-hover: rgb(0 0 0 / 20%);
+  --color-border-subtle: rgb(0 0 0 / 5%);
+  --color-background-primary-soft-alpha: rgb(0 0 0 / 8%);
+  --color-text-danger: #911e1b;
+  --color-text-danger-soft: #ba2623;
+  --color-text-warning: #923b0f;
+  --color-text-warning-soft: #923b0f;
+  --color-text-warning-surface: #923b0f;
+  --color-background-warning-surface: rgb(251 106 34 / 7%);
+  --color-background-warning-soft: rgb(251 106 34 / 7%);
+  --color-background-warning-solid: #e25507;
+  --color-background-danger-solid: #e02e2a;
+  --color-border-danger-outline: #e02e2a;
+  --color-background-info-solid: #0285ff;
+  --color-text-info: #0169cc;
+  --color-background-success-solid: #00a240;
+  --color-text-success: #00692a;
+  --alpha-10: rgb(0 0 0 / 10%);
+  --alpha-50: rgb(0 0 0 / 50%);
+  --black: #000000;
+  --shadow: 0 10px 15px -3px rgb(0 0 0 / 10%), 0 4px 6px -4px rgb(0 0 0 / 10%);
+}
+:root[data-theme="dark"] {
+  --color-background-primary: #212121;
+  --color-background-secondary: #181818;
+  --color-surface-elevated: #303030;
+  --color-text-primary: #ffffff;
+  --color-text-secondary: #afafaf;
+  --color-text-tertiary: #8f8f8f;
+  --color-border-secondary-outline: rgb(255 255 255 / 25%);
+  --color-border-primary-outline-hover: rgb(255 255 255 / 30%);
+  --color-border-subtle: rgb(255 255 255 / 6%);
+  --color-background-primary-soft-alpha: rgb(255 255 255 / 12%);
+  --color-text-danger: #e02e2a;
+  --color-text-danger-soft: #fa423e;
+  --color-text-warning: #e25507;
+  --color-text-warning-soft: #fb6a22;
+  --color-text-warning-surface: #fb6a22;
+  --color-background-warning-surface: rgb(251 106 34 / 16%);
+  --color-background-warning-soft: rgb(251 106 34 / 16%);
+  --color-text-info: #66b5ff;
+  --color-background-success-solid: #008635;
+  --color-text-success: #04b84c;
+  --alpha-10: rgb(255 255 255 / 10%);
+  --alpha-50: rgb(255 255 255 / 50%);
+  --shadow: 0 10px 15px -3px rgb(0 0 0 / 20%), 0 4px 6px -4px rgb(0 0 0 / 20%);
+}

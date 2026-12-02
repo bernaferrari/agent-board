@@ -9,6 +9,14 @@ test("loads snapshots from structured and text-only MCP replies", () => {
       .suggestions[0].tracker,
   ).toBe("present")
   expect(readSnapshot(readToolData({ content: [], structuredContent: snapshot }))).toEqual(snapshot)
+  expect(
+    readSnapshot(readToolData({ structuredContent: { ...snapshot, createdIssueID: "work-1" } })).createdIssueID,
+  ).toBe("work-1")
+  expect(
+    readSnapshot(
+      readToolData({ content: [{ type: "text", text: JSON.stringify({ ...snapshot, createdIssueID: "work-2" }) }] }),
+    ).createdIssueID,
+  ).toBe("work-2")
   expect(readSnapshot(readToolData({ content: [{ type: "text", text: JSON.stringify(snapshot) }] }))).toEqual(snapshot)
   expect(readSnapshot(readToolData({ content: [{ type: "text", text: '{"projects":[],"board":null}' }] }))).toEqual(
     snapshot,

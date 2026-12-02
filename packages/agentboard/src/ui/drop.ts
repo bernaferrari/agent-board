@@ -1,4 +1,12 @@
-export type IssueDraft = { issueID?: string; title: string; description: string; priority: number; type: string }
+export type IssueDraft = {
+  original?: Pick<IssueDraft, "title" | "description" | "priority" | "type" | "labels">
+  issueID?: string
+  title: string
+  description: string
+  priority: number
+  type: string
+  labels?: string[]
+}
 
 export function draftFromText(text: string): IssueDraft {
   if (text.includes("\0")) throw new Error("Use a plain text or Markdown file.")

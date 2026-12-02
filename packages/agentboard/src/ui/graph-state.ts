@@ -35,6 +35,42 @@ const COLUMN_RANK = {
   closed: 3,
 }
 
+// The grab point is in graph coordinates, but click suppression is measured in
+// screen pixels so zoom never changes how far a pointer must move to count as a drag.
+export function graphDragUpdate(input: {
+  point: { x: number; y: number }
+  start: { x: number; y: number }
+  canvas: { x: number; y: number }
+  zoom: number
+  grab: { x: number; y: number }
+  moved: boolean
+}) {
+  return {
+    x: Math.max(0, (input.point.x - input.canvas.x) / input.zoom - input.grab.x),
+    y: Math.max(0, (input.point.y - input.canvas.y) / input.zoom - input.grab.y),
+    moved: input.moved || Math.abs(input.point.x - input.start.x) > 3 || Math.abs(input.point.y - input.start.y) > 3,
+  }
+}
+
+export function graphScopeCards(cards: AgentBoardCard[], dependencies: AgentBoardDependency[], connectedOnly: boolean) {
+  if (!connectedOnly) return cards
+  const ids = new Set(cards.map((card) => card.issue.id))
+  const connected = new Set(
+    dependencies
+      .filter((edge) => ids.has(edge.fromIssueID) && ids.has(edge.toIssueID))
+      .flatMap((edge) => [edge.fromIssueID, edge.toIssueID]),
+  )
+  return cards.filter((card) => connected.has(card.issue.id))
+}
+
+// Apply scope after calculating impact so hiding completed issues never changes
+// the prerequisite and downstream counts used by the Critical view.
+export function graphScopeNodes(nodes: AgentBoardGraphNode[], scope: string) {
+  return nodes.filter((node) =>
+    scope === "unfinished" ? node.card.column !== "closed" : scope !== "critical" || node.critical,
+  )
+}
+
 function priorityRank(card: AgentBoardCard) {
   const priority = card.issue.priority
   if (typeof priority === "number") return priority
@@ -58,31 +94,75 @@ function uniqueDependencies(board: AgentBoardBoard, cards: AgentBoardCard[]) {
     })
 }
 
+// Collapse strongly connected components before assigning depth. Imported parent and
+// blocking cycles must not stretch the canvas on every layout pass.
 function computeDepths(cards: AgentBoardCard[], dependencies: AgentBoardDependency[]) {
-  const depths = new Map(cards.map((card) => [card.issue.id, 0]))
-  const edges = dependencies.map((dependency) => ({
-    sourceIssueID: dependency.toIssueID,
-    targetIssueID: dependency.fromIssueID,
-  }))
-  for (let pass = 0; pass < cards.length; pass++) {
-    let changed = false
-    for (const edge of edges) {
-      const sourceDepth = depths.get(edge.sourceIssueID) ?? 0
-      const targetDepth = depths.get(edge.targetIssueID) ?? 0
-      if (targetDepth >= sourceDepth + 1) continue
-      depths.set(edge.targetIssueID, sourceDepth + 1)
-      changed = true
+  const outgoing = new Map(cards.map((card) => [card.issue.id, [] as string[]]))
+  const incoming = new Map(cards.map((card) => [card.issue.id, [] as string[]]))
+  dependencies.forEach((edge) => {
+    if (edge.type !== "blocks" && edge.type !== "parent-child") return
+    outgoing.get(edge.toIssueID)?.push(edge.fromIssueID)
+    incoming.get(edge.fromIssueID)?.push(edge.toIssueID)
+  })
+  const visited = new Set<string>()
+  const order: string[] = []
+  cards.forEach((card) => {
+    if (visited.has(card.issue.id)) return
+    const stack = [{ id: card.issue.id, exit: false }]
+    while (stack.length) {
+      const item = stack.pop()!
+      if (item.exit) {
+        order.push(item.id)
+        continue
+      }
+      if (visited.has(item.id)) continue
+      visited.add(item.id)
+      stack.push({ id: item.id, exit: true })
+      outgoing.get(item.id)?.forEach((id) => {
+        if (!visited.has(id)) stack.push({ id, exit: false })
+      })
     }
-    if (!changed) break
+  })
+  const components = new Map<string, string>()
+  order.reverse().forEach((id) => {
+    if (components.has(id)) return
+    const stack = [id]
+    while (stack.length) {
+      const next = stack.pop()!
+      if (components.has(next)) continue
+      components.set(next, id)
+      stack.push(...(incoming.get(next) ?? []))
+    }
+  })
+  const links = new Map([...new Set(components.values())].map((id) => [id, new Set<string>()]))
+  outgoing.forEach((targets, source) =>
+    targets.forEach((target) => {
+      if (components.get(source) !== components.get(target))
+        links.get(components.get(source)!)!.add(components.get(target)!)
+    }),
+  )
+  const pending = new Map([...links.keys()].map((id) => [id, 0]))
+  links.forEach((targets) => targets.forEach((id) => pending.set(id, pending.get(id)! + 1)))
+  const depths = new Map([...links.keys()].map((id) => [id, 0]))
+  const queue = [...pending.keys()].filter((id) => pending.get(id) === 0)
+  for (let index = 0; index < queue.length; index++) {
+    const source = queue[index]
+    links.get(source)!.forEach((target) => {
+      depths.set(target, Math.max(depths.get(target)!, depths.get(source)! + 1))
+      pending.set(target, pending.get(target)! - 1)
+      if (pending.get(target) === 0) queue.push(target)
+    })
   }
-  return depths
+  return new Map(cards.map((card) => [card.issue.id, depths.get(components.get(card.issue.id)!)!]))
 }
 
-function downstreamCounts(cards: AgentBoardCard[], dependencies: AgentBoardDependency[]) {
+function downstreamCounts(cards: AgentBoardCard[], dependencies: AgentBoardDependency[], targets: AgentBoardCard[]) {
+  const active = new Set(cards.filter((card) => card.column !== "closed").map((card) => card.issue.id))
   const outgoing = new Map<string, string[]>()
   for (const card of cards) outgoing.set(card.issue.id, [])
   for (const dependency of dependencies) {
-    if (dependency.type !== "blocks") continue
+    if (dependency.type !== "blocks" || !active.has(dependency.toIssueID) || !active.has(dependency.fromIssueID))
+      continue
     outgoing.get(dependency.toIssueID)?.push(dependency.fromIssueID)
   }
   const count = (id: string) => {
@@ -96,7 +176,7 @@ function downstreamCounts(cards: AgentBoardCard[], dependencies: AgentBoardDepen
     }
     return seen.size - 1
   }
-  return new Map(cards.map((card) => [card.issue.id, count(card.issue.id)]))
+  return new Map(targets.map((card) => [card.issue.id, count(card.issue.id)]))
 }
 
 export function buildAgentBoardGraph(board: AgentBoardBoard, query = ""): AgentBoardGraph {
@@ -111,14 +191,20 @@ export function buildAgentBoardGraph(board: AgentBoardBoard, query = ""): AgentB
   })
   const dependencies = uniqueDependencies(board, cards)
   const depths = computeDepths(cards, dependencies)
-  const downstream = downstreamCounts(cards, dependencies)
+  const downstream = downstreamCounts(allCards(board), uniqueDependencies(board, allCards(board)), cards)
   const blockedBy = new Map(cards.map((card) => [card.issue.id, 0]))
-  for (const dependency of dependencies) {
-    if (dependency.type !== "blocks") continue
+  const completed = new Set(
+    allCards(board)
+      .filter((card) => card.column === "closed")
+      .map((card) => card.issue.id),
+  )
+  for (const dependency of board.graph.dependencies) {
+    if (dependency.type !== "blocks" || completed.has(dependency.toIssueID)) continue
     blockedBy.set(dependency.fromIssueID, (blockedBy.get(dependency.fromIssueID) ?? 0) + 1)
   }
+  const connected = new Set(dependencies.flatMap((edge) => [edge.fromIssueID, edge.toIssueID]))
   const byDepth = new Map<number, AgentBoardCard[]>()
-  for (const card of cards) {
+  for (const card of cards.filter((card) => connected.has(card.issue.id))) {
     const depth = depths.get(card.issue.id) ?? 0
     byDepth.set(depth, [...(byDepth.get(depth) ?? []), card])
   }
@@ -179,6 +265,23 @@ export function buildAgentBoardGraph(board: AgentBoardBoard, query = ""): AgentB
       })
     })
   }
+  const isolatedY = nodes.length ? Math.max(...nodes.map((node) => node.y + yGap)) + padding : padding
+  cards
+    .filter((card) => !connected.has(card.issue.id))
+    .sort(compareCards)
+    .forEach((card, index) =>
+      nodes.push({
+        id: card.issue.id,
+        card,
+        x: padding + (index % 3) * xGap,
+        y: isolatedY + Math.floor(index / 3) * yGap,
+        depth: 0,
+        pinned: false,
+        blockedBy: blockedBy.get(card.issue.id) ?? 0,
+        unblocks: downstream.get(card.issue.id) ?? 0,
+        critical: (downstream.get(card.issue.id) ?? 0) >= 2 || (blockedBy.get(card.issue.id) ?? 0) >= 2,
+      }),
+    )
   const nodeIDs = new Set(nodes.map((node) => node.id))
   const edges = dependencies
     .filter((dependency) => nodeIDs.has(dependency.toIssueID) && nodeIDs.has(dependency.fromIssueID))

@@ -22,11 +22,19 @@ const transport = new StdioClientTransport({
 })
 await client.connect(transport)
 const tools = await client.listTools()
-assert.equal(tools.tools.length, 10)
+assert.equal(tools.tools.length, 17)
+assert.ok(tools.tools.some((tool) => tool.name === "issue_delete" && tool.annotations?.destructiveHint))
+assert.ok(tools.tools.some((tool) => tool.name === "search_mentions"))
+assert.ok(tools.tools.some((tool) => tool.name === "issue_activity_record"))
 assert.ok(tools.tools.some((tool) => tool.name === "board_open"))
 const snapshot = await client.callTool({ name: "board_open", arguments: {} })
 assert.ok(!snapshot.isError)
-assert.deepEqual(snapshot.structuredContent, { projects: [], suggestions: [], board: null })
+assert.deepEqual(snapshot.structuredContent, {
+  projects: [],
+  suggestions: [],
+  board: null,
+  folderPickerAvailable: process.platform === "darwin",
+})
 const resource = await client.readResource({ uri: "ui://agent-board/workspace" })
 assert.equal(resource.contents[0].mimeType, "text/html;profile=mcp-app")
 assert.ok("text" in resource.contents[0] && resource.contents[0].text.includes("AgentBoard"))

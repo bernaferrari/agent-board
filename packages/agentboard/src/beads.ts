@@ -49,16 +49,19 @@ export function dependenciesFromRawIssues(issues: BeadsIssue[]): AgentBoardDepen
     .flatMap((issue) => {
       const dependencies = z.array(z.unknown()).safeParse(issue.raw.dependencies)
       const blocked = z.array(z.string()).safeParse(issue.raw.blocked_by)
-      const parents =
-        typeof issue.raw.parent === "string"
-          ? [
-              {
-                fromIssueID: issue.id,
-                toIssueID: issue.raw.parent,
-                type: "parent-child",
-              },
-            ]
+      const parent = ["parent", "parent_id", "parent_issue", "parent_issue_id", "epic", "epic_id"]
+        .map((key) => issueReference(issue.raw[key]))
+        .find((id) => !!id)
+      const parents = parent ? [{ fromIssueID: issue.id, toIssueID: parent, type: "parent-child" }] : []
+      const children = ["children", "child_ids", "child_issue_ids", "subtasks", "subtask_ids"].flatMap((key) => {
+        const value = issue.raw[key]
+        return Array.isArray(value)
+          ? value.flatMap((item: unknown) => {
+              const child = issueReference(item)
+              return child ? [{ fromIssueID: child, toIssueID: issue.id, type: "parent-child" }] : []
+            })
           : []
+      })
       return [
         ...(dependencies.success
           ? dependencies.data.flatMap((item) => {
@@ -93,6 +96,7 @@ export function dependenciesFromRawIssues(issues: BeadsIssue[]): AgentBoardDepen
             }))
           : []),
         ...parents,
+        ...children,
       ]
     })
     .filter((edge) => {
@@ -101,4 +105,11 @@ export function dependenciesFromRawIssues(issues: BeadsIssue[]): AgentBoardDepen
       seen.add(key)
       return true
     })
+}
+
+function issueReference(value: unknown): string | undefined {
+  if (typeof value === "string") return value.trim() || undefined
+  if (value && typeof value === "object" && "id" in value && typeof value.id === "string")
+    return value.id.trim() || undefined
+  return undefined
 }

@@ -1,214 +1,383 @@
-import { createMemo, createSignal, For, Show } from "solid-js"
+import { useEffect, useMemo, useRef, useState } from "react"
+import type { DragEvent } from "react"
+import { ActionButton } from "../components/ui/button"
+import { TextInput } from "../components/ui/input"
+import {
+  ArrowLeft,
+  ArrowRight,
+  ChevronDown,
+  Folder,
+  FolderOpen,
+  FolderPlus,
+  Search,
+  RefreshCw,
+  Unlink,
+} from "lucide-react"
 import type { Snapshot, TrackerStatus } from "../types"
-import { folderFromDrop } from "./drop"
+import { projectFolderFromDrop } from "./folder-drop"
+import { call } from "./bridge"
+import "./project-picker.css"
+import { projectAction, projectChoices } from "./presentation"
+import { Feedback } from "./modal"
+import { CheckField } from "./controls"
 
 export function ProjectPicker(props: {
+  compact?: boolean
   snapshot: Snapshot
   busy: boolean
   error: string
   onClose: () => void
   onConnect: (directory: string) => void
   onSelect: (id: string) => void
+  onSetup: (project: { name: string; directory: string; tracker?: TrackerStatus }) => void
   onRefresh: () => void
   onError: (message: string) => void
 }) {
-  const [query, setQuery] = createSignal("")
-  const [directory, setDirectory] = createSignal("")
-  const [opening, setOpening] = createSignal("")
-  const projects = createMemo(() => {
-    const connected = new Map(props.snapshot.projects.map((item) => [item.directory, item]))
-    const desktopPaths = new Set(props.snapshot.suggestions.map((item) => item.directory))
-    return [
-      ...props.snapshot.suggestions.map((item) => ({ ...connected.get(item.directory), ...item })),
-      ...props.snapshot.projects.filter((item) => !desktopPaths.has(item.directory)),
-    ]
-  })
-  const filtered = createMemo(() =>
-    projects().filter((item) => `${item.name} ${item.directory}`.toLowerCase().includes(query().trim().toLowerCase())),
+  const [query, setQuery] = useState("")
+  const [directory, setDirectory] = useState("")
+  const [opening, setOpening] = useState("")
+  const [boardsOnly, setBoardsOnly] = useState(false)
+  const [manual, setManual] = useState(false)
+  const [choosing, setChoosing] = useState(false)
+  const [dragging, setDragging] = useState(false)
+  const pending = props.busy || choosing
+  const searchInput = useRef<HTMLInputElement>(null)
+  const folderInput = useRef<HTMLInputElement>(null)
+  const projectList = useRef<HTMLDivElement>(null)
+  const projects = useMemo(() => projectChoices(props.snapshot), [props.snapshot.projects, props.snapshot.suggestions])
+  const filtered = projects.filter(
+    (item) =>
+      (!boardsOnly || item.tracker === "present") &&
+      `${item.name} ${item.directory}`.toLowerCase().includes(query.trim().toLowerCase()),
   )
-  const open = (project: { directory: string; id?: string; tracker?: TrackerStatus }) => {
+  useEffect(() => {
+    projectList.current?.scrollTo({ top: 0 })
+  }, [query, boardsOnly])
+  useEffect(() => {
+    if (manual && props.error && !pending) folderInput.current?.focus()
+  }, [manual, props.error, pending])
+  const open = (
+    project: { directory: string; id?: string; name?: string; tracker?: TrackerStatus },
+    manual = false,
+  ) => {
+    setManual(manual)
     setOpening(project.directory)
-    if (project.tracker === "missing")
-      return props.onError(
-        "This folder has no Beads tracker. Use the AgentBoard setup skill in ChatGPT to initialize one, then refresh this list.",
-      )
-    if (project.tracker === "unavailable")
-      return props.onError("This folder is unavailable. Check its path or reconnect its drive, then refresh this list.")
+    if (project.tracker === "missing" || project.tracker === "unavailable")
+      return props.onSetup({
+        ...project,
+        name: project.name ?? project.directory.split(/[\\/]/).filter(Boolean).at(-1) ?? "Project",
+      })
     if (project.id) return props.onSelect(project.id)
     props.onConnect(project.directory)
   }
+  const drop = (event: DragEvent<HTMLElement>, connect: boolean) => {
+    event.preventDefault()
+    event.stopPropagation()
+    setDragging(false)
+    if (pending) return
+    const text = event.dataTransfer.getData("text/uri-list") || event.dataTransfer.getData("text/plain")
+    const files = Array.from(event.dataTransfer.files)
+    setManual(!connect)
+    Promise.resolve()
+      .then(() => {
+        const path = projectFolderFromDrop({ files, getData: () => text })
+        setDirectory(path)
+        if (connect) open({ directory: path })
+      })
+      .catch((cause: unknown) => props.onError(cause instanceof Error ? cause.message : String(cause)))
+  }
   return (
-    <section class="project-picker" aria-labelledby="projects-heading">
-      <Show when={props.snapshot.board}>
-        <button class="text-button project-back" disabled={props.busy} onClick={props.onClose}>
-          ← Back to board
-        </button>
-      </Show>
-      <div class="project-heading">
+    <section
+      className={`project-picker ${props.compact ? "project-picker-compact" : ""}`}
+      aria-labelledby="projects-heading"
+    >
+      {props.snapshot.board && !props.compact && (
+        <ActionButton variant="ghost" size="lg" disabled={pending} onClick={props.onClose}>
+          <ArrowLeft />
+          Back to board
+        </ActionButton>
+      )}
+      <div className="section-heading">
         <div>
-          <h2 id="projects-heading">Projects</h2>
-          <p>Choose a board. Projects follow your desktop sidebar.</p>
+          <h1 id="projects-heading">Projects</h1>
+          {!props.compact && <p>Open a local project to view its issues.</p>}
         </div>
-        <button
-          class="project-refresh"
-          disabled={props.busy}
+        <ActionButton
+          variant="ghost"
+          size="icon-lg"
+          disabled={pending}
+          aria-label="Refresh project list"
+          title="Refresh project list"
           onClick={() => {
             setOpening("")
+            setManual(false)
             props.onRefresh()
           }}
         >
-          {props.busy && !opening() ? "Refreshing…" : "Refresh list"}
-        </button>
+          <RefreshCw />
+        </ActionButton>
       </div>
-      <Show when={props.snapshot.projectProblem}>
-        <p class="project-message" role="status">
-          {props.snapshot.projectProblem}
-        </p>
-      </Show>
-      <Show when={projects().length}>
-        <label class="sr-only" for="project-search">
-          Search projects
-        </label>
-        <input
+      {props.snapshot.projectProblem && <Feedback notice={props.snapshot.projectProblem} />}
+      <label className="sr-only" htmlFor="project-search">
+        Search projects
+      </label>
+      <div className="input-group">
+        <span className="input-leading" aria-hidden="true">
+          {<Search />}
+        </span>
+        <TextInput
           id="project-search"
-          class="project-search"
+          ref={searchInput}
           type="search"
-          placeholder="Search projects by name or path"
-          value={query()}
-          onInput={(event) => setQuery(event.currentTarget.value)}
-          autocomplete="off"
-        />
-        <div class="project-list-label">
-          <span>{query().trim() ? `${filtered().length} of ${projects().length}` : projects().length} projects</span>
-          <Show when={query()}>
-            <button class="text-button" onClick={() => setQuery("")}>
-              Clear search
-            </button>
-          </Show>
-        </div>
-      </Show>
-      <div class="project-choices" role="list" aria-label="Local projects">
-        <For
-          each={filtered()}
-          fallback={
-            <div class="project-list-empty">
-              <strong>{query() ? "No matching projects" : "No saved local projects"}</strong>
-              <p>{query() ? "Try another name or path." : "Add a project folder below to get started."}</p>
-            </div>
-          }
-        >
-          {(project) => (
-            <div role="listitem">
-              <button
-                class="project-choice"
-                classList={{
-                  "project-opening": props.busy && opening() === project.directory,
-                  "project-current": !!project.id && props.snapshot.board?.project.id === project.id,
-                }}
-                disabled={props.busy}
-                aria-label={`Open ${project.directory}`}
-                aria-current={project.id && props.snapshot.board?.project.id === project.id ? "page" : undefined}
-                title={project.directory}
-                onClick={() => open(project)}
-              >
-                <svg
-                  class="project-folder"
-                  classList={{ "has-tracker": project.tracker === "present" }}
-                  viewBox="0 0 24 24"
-                  aria-hidden="true"
-                >
-                  <Show
-                    when={project.tracker === "present"}
-                    fallback={<path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10H3Z" />}
-                  >
-                    <rect x="3" y="4" width="18" height="16" rx="3" />
-                    <path d="M9 4v16M15 4v16M5.5 8h1M11.5 8h1M17.5 8h1M5.5 11h1M11.5 11h1" />
-                  </Show>
-                  <Show when={project.tracker === "unavailable"}>
-                    <path d="m3 21 18-18" />
-                  </Show>
-                </svg>
-                <span class="project-path">
-                  <strong>{project.name}</strong>
-                  <small>{project.directory}</small>
-                </span>
-                <span
-                  class="project-state"
-                  title={project.tracker === "present" ? "A .beads tracker folder exists here." : undefined}
-                >
-                  <span>
-                    {props.busy && opening() === project.directory
-                      ? "Opening…"
-                      : project.tracker === "missing"
-                        ? "No Beads"
-                        : project.tracker === "unavailable"
-                          ? "Unavailable"
-                          : props.snapshot.board?.project.id === project.id && project.id
-                            ? "Current"
-                            : project.tracker === "present"
-                              ? "Beads"
-                              : "Open →"}
-                  </span>
-                  <Show when={project.tracker === "unknown"}>
-                    <small>Tracker unchecked</small>
-                  </Show>
-                </span>
-              </button>
-            </div>
-          )}
-        </For>
-      </div>
-      <Show when={props.error}>
-        <div class="project-message error" role="alert">
-          <strong>Couldn’t open this project</strong>
-          <Show when={opening()}>
-            <span class="project-error-path">{opening()}</span>
-          </Show>
-          <p>{props.error}</p>
-        </div>
-      </Show>
-      <details class="project-manual" open={!projects().length}>
-        <summary>Open another folder</summary>
-        <form
-          class="connect-form"
-          onSubmit={(event) => {
+          placeholder="Search by name or folder path"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          autoComplete="off"
+          autoFocus
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && query) {
+              event.preventDefault()
+              setQuery("")
+            }
+            if (event.key === "ArrowDown" && !pending) {
+              event.preventDefault()
+              projectList.current?.querySelector<HTMLButtonElement>(".project-choice:not(:disabled)")?.focus()
+            }
+            if (event.key !== "Enter" || !query.trim() || filtered.length !== 1 || pending) return
             event.preventDefault()
-            open({ directory: directory().trim() })
+            open(filtered[0])
           }}
-        >
-          <label for="folder">Project folder path</label>
-          <div class="project-path-form">
-            <input
-              id="folder"
-              placeholder="/path/to/project"
-              value={directory()}
-              disabled={props.busy}
-              autocomplete="off"
-              spellcheck={false}
-              required
-              onInput={(event) => setDirectory(event.currentTarget.value)}
-              onDragOver={(event) => event.preventDefault()}
-              onDrop={(event) => {
-                event.preventDefault()
-                event.stopPropagation()
-                const transfer = event.dataTransfer
-                if (!transfer || props.busy) return
-                if (transfer.files.length && !transfer.getData("text/uri-list")) {
-                  props.onError("The host did not share this folder’s path. Paste its absolute path here.")
-                  return
-                }
-                void Promise.resolve()
-                  .then(() =>
-                    setDirectory(folderFromDrop(transfer.getData("text/uri-list") || transfer.getData("text/plain"))),
-                  )
-                  .catch((cause: unknown) => props.onError(cause instanceof Error ? cause.message : String(cause)))
+        />
+      </div>
+      {!manual && <Feedback error={props.error} />}
+      <div className="result-summary">
+        <span>
+          {filtered.length} {filtered.length === 1 ? "project" : "projects"}
+          {query.trim() || boardsOnly ? ` of ${projects.length}` : ""}
+        </span>
+        <div className="project-filters">
+          <CheckField
+            checked={boardsOnly}
+            onCheckedChange={setBoardsOnly}
+            label={`With boards (${projects.filter((project) => project.tracker === "present").length})`}
+          />
+          {query && (
+            <ActionButton
+              variant="ghost"
+              size="lg"
+              onClick={() => {
+                setQuery("")
+                searchInput.current?.focus()
               }}
-            />
-            <button class="primary" disabled={props.busy || !directory().trim()}>
-              Open folder
+            >
+              Clear search
+            </ActionButton>
+          )}
+        </div>
+      </div>
+      <div
+        ref={projectList}
+        className="project-choices"
+        role="list"
+        aria-label="Local projects"
+        onKeyDown={(event) => {
+          if (
+            event.altKey ||
+            event.ctrlKey ||
+            event.metaKey ||
+            !["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)
+          )
+            return
+          const buttons = Array.from(
+            event.currentTarget.querySelectorAll<HTMLButtonElement>(".project-choice:not(:disabled)"),
+          )
+          const index = buttons.indexOf(document.activeElement as HTMLButtonElement)
+          if (index < 0) return
+          event.preventDefault()
+          if (event.key === "ArrowUp" && index === 0) return searchInput.current?.focus()
+          buttons[
+            event.key === "Home"
+              ? 0
+              : event.key === "End"
+                ? buttons.length - 1
+                : Math.min(buttons.length - 1, index + (event.key === "ArrowDown" ? 1 : -1))
+          ]?.focus()
+        }}
+      >
+        {filtered.map((project) => (
+          <div role="listitem" key={project.directory}>
+            <button
+              className="project-choice"
+              disabled={pending}
+              title={project.directory}
+              aria-label={`${projectAction(project.tracker)} for ${project.name}`}
+              aria-current={project.id && props.snapshot.board?.project.id === project.id ? "page" : undefined}
+              onClick={() => open(project)}
+            >
+              <span className="project-icon" aria-hidden="true">
+                {project.tracker === "present" ? (
+                  <svg viewBox="0 0 24 24">
+                    <rect
+                      x="3"
+                      y="4"
+                      width="18"
+                      height="16"
+                      rx="3"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                    />
+                    <path
+                      d="M9 4v16M15 4v16M5.5 8h1M11.5 8h1M17.5 8h1M5.5 11h1M11.5 11h1"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                ) : project.tracker === "missing" ? (
+                  <FolderPlus />
+                ) : project.tracker === "unavailable" ? (
+                  <Unlink />
+                ) : (
+                  <Folder />
+                )}
+              </span>
+              <span className="project-path">
+                <strong>{project.name}</strong>
+                <small>{project.directory}</small>
+              </span>
+              <span
+                className={`project-state ${project.tracker === "unavailable" ? "unavailable" : ""} ${project.tracker === "present" && project.id !== props.snapshot.board?.project.id && !pending ? "project-ready" : ""}`}
+              >
+                {pending && opening === project.directory ? (
+                  "Opening…"
+                ) : project.id && props.snapshot.board?.project.id === project.id ? (
+                  "Current board"
+                ) : project.tracker === "present" ? (
+                  <ArrowRight aria-hidden="true" />
+                ) : (
+                  projectAction(project.tracker)
+                )}
+              </span>
             </button>
           </div>
-          <p class="hint">Paste or drop an absolute path. A board requires a Beads tracker in that folder.</p>
+        ))}
+        {!filtered.length && (
+          <div className="empty-state">
+            <h2>
+              {query.trim() ? "No matching projects" : boardsOnly ? "No boards found" : "No saved local projects"}
+            </h2>
+            <p>
+              {query.trim()
+                ? "Try another name or folder path."
+                : boardsOnly
+                  ? "Show all projects to set up a board, or open another folder below."
+                  : "Choose a folder below to open its board."}
+            </p>
+            {boardsOnly && (
+              <ActionButton variant="ghost" size="lg" onClick={() => setBoardsOnly(false)}>
+                Show all projects
+              </ActionButton>
+            )}
+          </div>
+        )}
+      </div>
+      <div
+        className={`project-folder-drop ${dragging ? "is-dragging" : ""}`}
+        onDragEnter={(event) => {
+          if (pending) return
+          event.preventDefault()
+          setDragging(true)
+        }}
+        onDragOver={(event) => {
+          if (!pending) event.preventDefault()
+        }}
+        onDragLeave={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false)
+        }}
+        onDrop={(event) => drop(event, true)}
+      >
+        <FolderOpen className="project-folder-glyph" aria-hidden="true" />
+        <div className="project-folder-copy">
+          <strong>Open a project folder</strong>
+          <span>
+            {dragging
+              ? "Drop to open its board"
+              : props.snapshot.folderPickerAvailable
+                ? "Choose a folder or drop a folder link here."
+                : "Drop a folder link here, or enter its path."}
+          </span>
+        </div>
+        <ActionButton
+          variant="outline"
+          size="lg"
+          disabled={pending}
+          aria-busy={choosing || undefined}
+          onClick={() => {
+            if (!props.snapshot.folderPickerAvailable) {
+              setManual(true)
+              requestAnimationFrame(() => folderInput.current?.focus())
+              return
+            }
+            setManual(false)
+            setChoosing(true)
+            void call<{ directory: unknown }>("project_choose_folder")
+              .then((result) => {
+                if (result.directory === null) return
+                if (typeof result.directory !== "string" || !result.directory)
+                  throw new Error("The folder chooser did not return a folder. Try again.")
+                setDirectory(result.directory)
+                open({ directory: result.directory })
+              })
+              .catch(() => props.onError("Couldn’t choose a folder. Try again, or enter a folder path."))
+              .finally(() => setChoosing(false))
+          }}
+        >
+          {choosing ? "Choosing…" : props.snapshot.folderPickerAvailable ? "Open folder" : "Enter folder path"}
+        </ActionButton>
+      </div>
+      <details className="project-manual" open={manual} onToggle={(event) => setManual(event.currentTarget.open)}>
+        <summary>
+          Enter a folder path
+          <ChevronDown aria-hidden="true" />
+        </summary>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault()
+            open({ directory: directory.trim() }, true)
+          }}
+        >
+          <label className="sr-only" htmlFor="folder">
+            Folder path
+          </label>
+          <div className="path-form">
+            <TextInput
+              id="folder"
+              ref={folderInput}
+              placeholder="/Users/you/project"
+              value={directory}
+              disabled={pending}
+              autoComplete="off"
+              spellCheck={false}
+              required
+              aria-invalid={(manual && !!props.error) || undefined}
+              aria-describedby={manual && props.error ? "folder-error" : undefined}
+              onChange={(event) => setDirectory(event.target.value)}
+              onDragOver={(event) => {
+                if (!pending) event.preventDefault()
+              }}
+              onDrop={(event) => drop(event, false)}
+            />
+            <ActionButton size="lg" type="submit" disabled={pending || !directory.trim()}>
+              Open
+            </ActionButton>
+          </div>
+          {manual && props.error && (
+            <div id="folder-error">
+              <Feedback error={props.error} />
+            </div>
+          )}
         </form>
       </details>
     </section>

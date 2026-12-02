@@ -1,0 +1,84 @@
+.issue-list .list-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.issue-list .list-heading > strong {
+  flex: 1;
+  min-width: 0;
+}
+.issue-list .list-labels {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 4px;
+  max-width: 45%;
+  overflow: hidden;
+}
+.issue-list .list-labels > span {
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--board-surface);
+  color: var(--board-muted);
+  font-size: 10px;
+  line-height: 16px;
+}
+.issue-list .list-labels > .list-label-more {
+  padding: 0;
+  background: transparent;
+  font-variant-numeric: tabular-nums;
+}
+.issue-list .list-blocker,
+.issue-card .card-blocker {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 4px;
+  color: var(--issue-red);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.issue-list .list-blocker svg,
+.issue-card .card-blocker svg {
+  width: 13px;
+  height: 13px;
+}
+.issue-list .list-chat[data-slot="button"] {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  margin-right: 2px;
+  color: var(--board-muted);
+}
+@container (max-width: 700px) {
+  .issue-list .list-labels {
+    display: none;
+  }
+}
+@container (max-width: 560px) {
+  .issue-list .list-group .list-title {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .issue-list .list-title > .list-content {
+    grid-column: 1 / -1;
+  }
+  .issue-list .list-title > .issue-badges {
+    grid-row: 2;
+    grid-column: 1;
+  }
+  .issue-list .list-title > .list-blocker {
+    grid-row: 2;
+    grid-column: 2;
+  }
+}
+@media (pointer: coarse) {
+  .issue-list .list-chat[data-slot="button"] {
+    width: 44px;
+    height: 44px;
+  }
+}

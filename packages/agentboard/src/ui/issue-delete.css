@@ -1,0 +1,48 @@
+.issue-delete-dialog.modal {
+  width: min(420px, calc(100vw - 32px - var(--board-safe-left) - var(--board-safe-right)));
+  z-index: 25;
+  overflow-y: auto;
+}
+.issue-delete-overlay {
+  z-index: 24;
+}
+.issue-delete-content {
+  padding: 20px;
+}
+.issue-delete-content h2 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.4;
+}
+.issue-delete-identity {
+  display: grid;
+  gap: 4px;
+  margin: 16px 0 12px;
+  overflow-wrap: anywhere;
+}
+.issue-delete-identity span {
+  font-size: 12px;
+  color: var(--board-muted);
+}
+.issue-delete-content p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.issue-delete-content .feedback {
+  margin-top: 12px;
+}
+.issue-delete-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 0 20px 20px;
+}
+.issue-actions-menu .issue-delete-action {
+  color: var(--issue-red);
+}
+@media (pointer: coarse) {
+  .issue-delete-buttons [data-slot="button"] {
+    min-height: 44px;
+  }
+}
