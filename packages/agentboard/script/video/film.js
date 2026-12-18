@@ -52,50 +52,6 @@ function spectrum(x, width) {
     gradient.addColorStop(offset, color)
   return gradient
 }
-const hues = [253, 224, 356, 32, 149]
-function bead(x, y, r, hue) {
-  c.save()
-  c.translate(x, y)
-  c.scale(r, r)
-  const tint = (light, alpha = 1) => "hsla(" + hue + ",98%," + light + "%," + alpha + ")"
-  c.save()
-  c.translate(0.36, 1.11)
-  c.scale(1.45, 0.44)
-  const shadow = c.createRadialGradient(0, 0, 0, 0, 0, 1)
-  shadow.addColorStop(0, tint(40, 0.42))
-  shadow.addColorStop(0.48, tint(52, 0.16))
-  shadow.addColorStop(1, tint(70, 0))
-  c.fillStyle = shadow
-  c.fillRect(-1, -1, 2, 2)
-  c.restore()
-  c.beginPath()
-  c.arc(0, 0, 1, 0, Math.PI * 2)
-  c.clip()
-  const g = c.createRadialGradient(0.13, 0.38, 0, 0, 0, 1)
-  for (const [at, l] of [
-    [0, 95],
-    [0.28, 78],
-    [0.63, 58],
-    [0.84, 38],
-    [0.94, 20],
-    [1, 80],
-  ])
-    g.addColorStop(at, tint(l))
-  c.fillStyle = g
-  c.fillRect(-1, -1, 2, 2)
-  c.rotate(-0.63)
-  for (const [a, b, w, h, opacity] of [
-    [-0.1, -0.78, 0.46, 0.12, 0.93],
-    [0.39, -0.55, 0.105, 0.066, 0.74],
-    [0, 0.78, 0.62, 0.06, 0.59],
-  ]) {
-    c.beginPath()
-    c.ellipse(a, b, w, h, 0, 0, Math.PI * 2)
-    c.fillStyle = "rgba(255,255,255," + opacity + ")"
-    c.fill()
-  }
-  c.restore()
-}
 function background(t) {
   c.fillStyle = "#fffdfc"
   c.fillRect(0, 0, W, H)
@@ -231,13 +187,6 @@ function run(t) {
       c.save()
       c.translate(0, -335 * shift)
       const a = spring((t + 0.04) / 0.78)
-      for (const [x, y, r, i] of [
-        [145, 114, 40, 0],
-        [233, 212, 23, 1],
-        [1272, 180, 43, 3],
-        [1170, 70, 21, 2],
-      ])
-        bead(x, y - 224 * (1 - spring((t + 0.07 - i * 0.04) / 0.75)) + 7 * Math.sin(t * 3 + i), r, hues[i])
       txt("AgentBoard", 720, 181 + 90 * (1 - a), 146, 730, spectrum(323, 796), "center")
       c.beginPath()
       c.rect(0, 212, 1440, 116)
@@ -248,12 +197,6 @@ function run(t) {
     if (t > 2.48) {
       const y = 118 * (1 - pop(t, 2.48, 0.42))
       txt("AgentBoard", 65, 100 - y, 48, 720, spectrum(65, 265))
-      const times = [2.4, 7.35, 9.45, 12.9, 19.56, 22.5]
-      for (const [i, hue] of hues.entries()) {
-        const bounce = clamp((t - times[i]) / 0.56)
-        const h = Math.sin(bounce * Math.PI)
-        bead(1080 + i * 65, 84 - y - h * 23, 15 + 5 * h, hue)
-      }
     }
     callout(t, 2.46, 5.35, "What’s ", "blocking offline maps?")
     callout(t, 5.35, 8.97, "Five tasks ", "depend on this one.")
@@ -435,11 +378,9 @@ function run(t) {
   }
   if (t > 22.53) {
     const s = t - 22.53
-    for (const [i, hue] of hues.entries())
-      bead(720 + 112 * (i - 2), 258 - 360 * (1 - spring((s - i * 0.07) / 0.81)), 39, hue)
     for (const [i, [label, y, size]] of [
-      ["AgentBoard", 507, 137],
-      ["For ChatGPT and OpenCode Desktop", 630, 52],
+      ["AgentBoard", 440, 146],
+      ["For ChatGPT and OpenCode Desktop", 563, 52],
     ].entries()) {
       c.save()
       c.beginPath()
@@ -448,10 +389,10 @@ function run(t) {
       txt(
         label,
         720,
-        y + (size + 59) * (1 - pop(s, 0.16 + i * 0.17, 0.68)),
+        y + (size + 59) * (1 - pop(s, 0.04 + i * 0.17, 0.68)),
         size,
         i ? 490 : 730,
-        i ? ink : spectrum(342, 756),
+        i ? ink : spectrum(323, 796),
         "center",
       )
       c.restore()
@@ -459,11 +400,11 @@ function run(t) {
     const w = 922 * spring((s - 0.62) / 0.68)
     if (w > 0) {
       c.save()
-      box(720 - w / 2, 753, w, 107, 54)
+      box(720 - w / 2, 686, w, 107, 54)
       c.fillStyle = "#242139"
       c.fill()
       c.clip()
-      txt("github.com/bernaferrari/agent-board", 720, 821, 43, 620, "#fff", "center", -0.025)
+      txt("github.com/bernaferrari/agent-board", 720, 754, 43, 620, "#fff", "center", -0.025)
       c.restore()
     }
   }
