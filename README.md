@@ -2,6 +2,8 @@
   <img src="assets/opengraph-image.png" alt="AgentBoard" width="100%">
 </p>
 
+This branch preserves the original TypeScript OpenCode desktop. For **OpenCode Desktop (Rust)** or **ChatGPT desktop**, use the [shared AgentBoard MCP app](https://github.com/bernaferrari/agent-board/tree/chatgpt-plugin#readme). All three editions read existing Beads trackers. Choose a compatible `bd` executable for your tracker before switching editions.
+
 AgentBoard turns your [Beads](https://github.com/gastownhall/beads) issues into a workspace where you and your coding models can plan, review, and hand off work together.
 
 Instead of scattering tasks across long chat histories, it provides **three synchronized views** of the same local issue graph:
