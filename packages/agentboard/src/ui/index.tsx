@@ -22,7 +22,7 @@ import {
 } from "lucide-react"
 import { app, call, connect, extensions, send, hostSelections, canAttachContext, updateIssueContext } from "./bridge"
 import { ActivityPage, activityLink } from "../activity"
-import { Graph } from "./graph"
+import { Graph, useGraphView } from "./graph"
 import { labelToAdd } from "./issue-labels"
 import { IssueComposer } from "./issue-composer"
 import { IssueDetails } from "./issue-details"
@@ -30,15 +30,7 @@ import { DeleteIssueDialog } from "./issue-delete"
 import { Kanban, IssueList } from "./board-views"
 import { ProjectPicker } from "./project-picker"
 import { Feedback, Modal } from "./modal"
-import {
-  epicMembers,
-  filterCards,
-  orderedBoardGroups,
-  selectedCardLimit,
-  TITLES,
-  isDeferred,
-  extraStatus,
-} from "./presentation"
+import { epicMembers, filterCards, orderedBoardGroups, TITLES, isDeferred, extraStatus } from "./presentation"
 import { IssueFilters, IssueFilterChips } from "./issue-filters"
 import type { IssueFilterValues } from "./issue-filters"
 import { BoardOptions } from "./board-options"
@@ -58,7 +50,6 @@ const initialLimits = {
   deferred: 50,
   other: 50,
   list: 100,
-  graph: 200,
 }
 
 function Workspace() {
@@ -124,17 +115,24 @@ function Workspace() {
     const order = new Map((board?.layout?.cards ?? []).map((id, index) => [id, index]))
     return result.sort((a, b) => (order.get(a.issue.id) ?? order.size) - (order.get(b.issue.id) ?? order.size))
   }, [allCards, query, type, sort, members, workflow, board?.layout])
+  const filterCount = Number(type !== "all") + Number(epic !== "all") + Number(workflow !== "all")
+  const filtered = !!query.trim() || filterCount > 0
+  const graph = useGraphView({
+    board: view === "graph" ? (board ?? undefined) : undefined,
+    cards,
+    filtered,
+  })
   const browse = useMemo(
     () =>
-      view === "graph" ? cards : orderedBoardGroups(cards, board?.layout?.columns).flatMap((group) => group.cards),
-    [cards, board?.layout?.columns, view],
+      graph
+        ? graph.layout.nodes.map((node) => node.card)
+        : orderedBoardGroups(cards, board?.layout?.columns).flatMap((group) => group.cards),
+    [cards, board?.layout?.columns, graph?.layout],
   )
   const position = selected ? browse.findIndex((item) => item.issue.id === selected) : -1
   const previous = browse[position - 1]?.issue.id
   const next = position >= 0 ? browse[position + 1]?.issue.id : undefined
   const card = allCards.find((item) => item.issue.id === sheet.issueID)
-  const graphLimit = selectedCardLimit(cards, limits.graph, selected)
-  const filterCount = Number(type !== "all") + Number(epic !== "all") + Number(workflow !== "all")
   const filterProps = {
     board: board!,
     cards: allCards,
@@ -142,7 +140,6 @@ function Workspace() {
     onChange: (field: keyof IssueFilterValues, value: string) =>
       ({ type: setType, epic: setEpic, workflow: setWorkflow })[field](value),
   }
-  const filtered = !!query.trim() || filterCount > 0
   const visibleBoard = !!board && !choosing
   const modal = !!selection || !!draft || !!card || !!setup || !!deleting
   const current = useRef({ snapshot, ready, choosing, modal, dragID, allCards, deleting: !!deleting })
@@ -954,7 +951,7 @@ function Workspace() {
               dragID={dragID}
               onDrag={setDragID}
               onSelect={select}
-              onChat={ready && extensions.message ? openChat : undefined}
+              onChat={ready ? openChat : undefined}
               onMove={moveCard}
               onColumns={(columns) => void saveLayout({ columns, cards: board.layout?.cards ?? [] })}
               limits={limits}
@@ -974,34 +971,19 @@ function Workspace() {
               allCards={allCards}
               dependencies={board.graph.dependencies}
               layout={board.layout}
-              onChat={ready && extensions.message ? openChat : undefined}
+              onChat={ready ? openChat : undefined}
             />
           ) : (
-            <>
-              {cards.length > graphLimit && (
-                <div className="graph-limit">
-                  <span>
-                    Showing {graphLimit} of {cards.length} issues. Search to focus the graph.
-                  </span>
-                  <ActionButton
-                    variant="ghost"
-                    size="lg"
-                    onClick={() => setLimits((value) => ({ ...value, graph: graphLimit + 200 }))}
-                  >
-                    Show {Math.min(200, cards.length - graphLimit)} more
-                  </ActionButton>
-                </div>
-              )}
+            graph && (
               <Graph
                 key={board.project.id}
                 board={board}
-                cards={cards.slice(0, graphLimit)}
+                view={graph}
                 busy={!!busy}
                 selectedID={selected}
                 filtered={filtered}
-                limit={graphLimit}
                 onSelect={select}
-                onChat={ready && extensions.message ? openChat : undefined}
+                onChat={ready ? openChat : undefined}
                 onSave={(positions) =>
                   perform("Saving layout…", async () => {
                     await call("graph_save_positions", { projectID: board.project.id, positions })
@@ -1025,7 +1007,7 @@ function Workspace() {
                   })
                 }
               />
-            </>
+            )
           )}
           {quickProject === board.project.id && (
             <form
@@ -1414,7 +1396,9 @@ function Workspace() {
       {selection && (
         <Modal
           title={selection.title}
-          subtitle="Select the text and press ⌘C or Ctrl+C to copy it."
+          className="copy-dialog"
+          initialFocus={selectionField}
+          subtitle={`Press ${navigator.platform.includes("Mac") ? "⌘C" : "Ctrl+C"} to copy the selected text, then paste it into chat.`}
           busy={!!busy}
           onClose={() => {
             setSelection(undefined)
@@ -1423,14 +1407,19 @@ function Workspace() {
           error={error}
           notice={notice}
           footer={
-            <ActionButton
-              onClick={() => {
-                selectionField.current?.focus()
-                selectionField.current?.select()
-              }}
-            >
-              Select all
-            </ActionButton>
+            <>
+              <ActionButton variant="ghost" onClick={() => setSelection(undefined)}>
+                Close
+              </ActionButton>
+              <ActionButton
+                onClick={() => {
+                  selectionField.current?.focus()
+                  selectionField.current?.select()
+                }}
+              >
+                Select all
+              </ActionButton>
+            </>
           }
         >
           <textarea

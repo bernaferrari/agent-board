@@ -99,13 +99,10 @@ export function graphFitViewport(input: {
         ),
     )
   const zoomFor = (region: { width: number; height: number }) =>
-    Math.max(
-      0.1,
-      Math.min(
-        1.15,
-        (region.width - 96) / (bounds.right - bounds.left),
-        (region.height - 96) / (bounds.bottom - bounds.top),
-      ),
+    Math.min(
+      1.15,
+      Math.max(region.width - 96, region.width / 2) / (bounds.right - bounds.left),
+      Math.max(region.height - 96, region.height / 2) / (bounds.bottom - bounds.top),
     )
   const region = candidates.reduce(
     (best, candidate) =>

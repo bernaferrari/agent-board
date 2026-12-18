@@ -1,12 +1,13 @@
+import { IssueChat } from "./issue-chat"
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { Popover } from "@base-ui/react/popover"
 import { HostPopoverPositioner } from "./host-layout"
 import { PriorityMarker } from "./issue-badges"
 import { CheckField, Picker } from "./controls"
 import { ActionButton } from "../components/ui/button"
-import { Expand, Ellipsis, LayoutGrid, LockKeyhole, MessageSquare, Minus, Plus } from "lucide-react"
+import { Expand, Ellipsis, LayoutGrid, LockKeyhole, Minus, Plus } from "lucide-react"
 import type { AgentBoardBoard, AgentBoardCard, Position } from "../types"
-import { buildAgentBoardGraph, graphDragUpdate, graphScopeCards, graphScopeNodes } from "./graph-state"
+import { buildAgentBoardGraph, graphDragUpdate } from "./graph-state"
 import { allCards } from "./board-state"
 import { isDeferred, priorityLabel, statusLabel } from "./presentation"
 import { graphFitViewport, graphRevealOffset, graphZoomViewport, minimapNavigation } from "./graph-navigation"
@@ -14,34 +15,50 @@ import { graphEdgeRoute, GRAPH_NODE_HEIGHT, incomingPorts } from "./graph-routin
 import { app, hostInsets } from "./bridge"
 import "./graph-polish.css"
 
+export function useGraphView(props: { board?: AgentBoardBoard; cards: AgentBoardCard[]; filtered: boolean }) {
+  const [scope, setScope] = useState("unfinished")
+  const [includeContext, setIncludeContext] = useState(true)
+  useEffect(() => {
+    setScope("unfinished")
+    setIncludeContext(true)
+  }, [props.board?.project.id])
+  const matches = useMemo(() => new Set(props.cards.map((card) => card.issue.id)), [props.cards])
+  const context = useMemo(() => {
+    if (!props.board || !props.filtered) return []
+    const neighbors = new Set(
+      props.board.graph.dependencies
+        .filter((edge) => matches.has(edge.fromIssueID) || matches.has(edge.toIssueID))
+        .flatMap((edge) => [edge.fromIssueID, edge.toIssueID]),
+    )
+    return allCards(props.board).filter((card) => !matches.has(card.issue.id) && neighbors.has(card.issue.id))
+  }, [props.filtered, props.board, matches])
+  const layout = useMemo(
+    () =>
+      props.board &&
+      buildAgentBoardGraph(props.board, "", {
+        cards: includeContext ? [...props.cards, ...context] : props.cards,
+        scope,
+      }),
+    [props.board, props.cards, context, includeContext, scope],
+  )
+  if (!layout) return
+  return { layout, matches, scope, setScope, includeContext, setIncludeContext, hasContext: context.length > 0 }
+}
+
 export function Graph(props: {
   board: AgentBoardBoard
-  cards: AgentBoardCard[]
+  view: NonNullable<ReturnType<typeof useGraphView>>
   busy: boolean
   selectedID?: string
   filtered: boolean
-  limit: number
   onSelect: (id: string) => void
   onChat?: (id: string) => void
   onSave: (positions: Position[]) => Promise<boolean | undefined>
 }) {
-  const [scope, setScope] = useState("unfinished")
-  const includeUnrelated = scope !== "dependencies"
-  const [includeContext, setIncludeContext] = useState(true)
-  const matches = new Set(props.cards.map((card) => card.issue.id))
-  const neighbors = new Set(
-    props.board.graph.dependencies
-      .filter((edge) => matches.has(edge.fromIssueID) || matches.has(edge.toIssueID))
-      .flatMap((edge) => [edge.fromIssueID, edge.toIssueID]),
-  )
-  const context = props.filtered
-    ? allCards(props.board).filter((card) => !matches.has(card.issue.id) && neighbors.has(card.issue.id))
-    : []
-  const cards = [
-    ...props.cards,
-    ...(includeContext ? context.slice(0, Math.max(0, props.limit - props.cards.length)) : []),
-  ]
-  const shownCards = graphScopeCards(cards, props.board.graph.dependencies, !includeUnrelated)
+  const scope = props.view.scope
+  const matches = props.view.matches
+  const layout = props.view.layout
+  const includeContext = props.view.includeContext
   const [hoveredID, setHoveredID] = useState<string>()
   const [focusedID, setFocusedID] = useState<string>()
   const [highlightInput, setHighlightInput] = useState<"pointer" | "keyboard">("keyboard")
@@ -101,34 +118,22 @@ export function Graph(props: {
     }
   }, [])
   const graph = useMemo(() => {
-    const ids = new Set(shownCards.map((card) => card.issue.id))
-    const result = buildAgentBoardGraph({
-      ...props.board,
-      columns: props.board.columns.map((column) => ({
-        ...column,
-        cards: column.cards.filter((card) => ids.has(card.issue.id)),
-      })),
-    })
     const positions = new Map(props.board.graph.positions.map((item) => [item.issueID, item]))
-    const nodes = graphScopeNodes(result.nodes, scope).map((node) => ({
+    const nodes = layout.nodes.map((node) => ({
       ...node,
       ...(positions.get(node.id) ?? {}),
       ...(offsets[node.id] ?? {}),
     }))
     return {
-      ...result,
+      ...layout,
       nodes,
-      edges: result.edges.filter(
-        (edge) =>
-          nodes.some((node) => node.id === edge.sourceIssueID) && nodes.some((node) => node.id === edge.targetIssueID),
-      ),
       width: Math.max(800, ...nodes.map((node) => node.x + 340)),
       height: Math.max(500, ...nodes.map((node) => node.y + 200)),
     }
-  }, [props.board, props.cards, props.filtered, props.limit, scope, includeContext, offsets])
+  }, [props.board, layout, offsets])
   const latest = useRef(graph)
   latest.current = graph
-  const fit = (nodes = latest.current.nodes) => {
+  const fit = (nodes = latest.current.nodes, opening = false) => {
     const element = viewport.current
     if (!element) return
     const workspace = element.closest<HTMLElement>(".workspace-board")
@@ -154,12 +159,26 @@ export function Graph(props: {
         : undefined
     // Fit hides the minimap when all nodes are visible. Reserving its old footprint
     // here would shrink the result and make the next Fit jump to a different scale.
-    const next = graphFitViewport({
-      nodes,
-      viewport: { width: element.clientWidth, height: element.clientHeight },
-      exclusion,
-    })
-    if (!next) return
+    const bounds = { viewport: { width: element.clientWidth, height: element.clientHeight }, exclusion }
+    const overview = graphFitViewport({ nodes, ...bounds })
+    if (!overview) return
+    // Open large graphs on a readable neighborhood. Explicit Fit always shows the overview.
+    const anchor =
+      nodes.find((node) => node.id === props.selectedID) ??
+      (props.filtered ? nodes.find((node) => matches.has(node.id)) : undefined) ??
+      nodes[0]
+    const next =
+      opening && overview.zoom < 0.55
+        ? (graphFitViewport({
+            ...bounds,
+            nodes: nodes.filter(
+              (node) =>
+                Math.abs(node.x - anchor.x) <=
+                  Math.max(0, (element.clientWidth - 276) * (anchor === nodes[0] ? 0.9 : 0.5)) &&
+                Math.abs(node.y - anchor.y) <= Math.max(0, (element.clientHeight - GRAPH_NODE_HEIGHT) / 2),
+            ),
+          }) ?? overview)
+        : overview
     navigating.current = true
     pendingNavigation.current = next
     setZoom(next.zoom)
@@ -192,10 +211,11 @@ export function Graph(props: {
     return () => cancelAnimationFrame(navigationFrame.current)
   }, [zoom, canvasPadding])
   useEffect(() => {
-    if (fittedScope.current === scope || !graph.nodes.length || !viewportState.width || !viewportState.height) return
-    fittedScope.current = scope
-    fit()
-  }, [scope, graph.nodes.length, viewportState.width, viewportState.height])
+    const key = JSON.stringify([scope, includeContext, props.filtered ? [...matches] : null])
+    if (fittedScope.current === key || !graph.nodes.length || !viewportState.width || !viewportState.height) return
+    fittedScope.current = key
+    fit(graph.nodes, true)
+  }, [scope, props.filtered, matches, includeContext, graph.nodes.length, viewportState.width, viewportState.height])
   useEffect(() => {
     const element = viewport.current
     if (!element) return
@@ -205,7 +225,7 @@ export function Graph(props: {
       event.preventDefault()
       const rect = element.getBoundingClientRect()
       const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? element.clientHeight : 1)
-      changeZoom(Math.max(0.1, Math.min(1.6, zoom * Math.exp(-delta * 0.001))), {
+      changeZoom(Math.max(Math.min(zoom, 0.1), Math.min(1.6, zoom * Math.exp(-delta * 0.001))), {
         x: event.clientX - rect.left - element.clientLeft,
         y: event.clientY - rect.top - element.clientTop,
       })
@@ -328,6 +348,205 @@ export function Graph(props: {
     counts[status] = (counts[status] ?? 0) + 1
     return counts
   }, {})
+  // Scrolling moves the minimap window, but leaves every card and connection in place.
+  const content = useMemo(
+    () => (
+      <>
+        <svg className="graph-edges" width={graph.width} height={graph.height} aria-hidden="true">
+          {paintedEdges.map((edge) => {
+            return (
+              <g
+                key={edge.id}
+                className={`${edge.type === "parent-child" ? "edge-parent" : edge.type !== "blocks" ? "edge-related" : ""} ${edge.critical ? "edge-critical" : ""} ${edge.sourceIssueID === activeID || edge.targetIssueID === activeID ? "edge-active" : ""} ${focused && edge.sourceIssueID !== activeID && edge.targetIssueID !== activeID ? "graph-dim" : ""}`}
+              >
+                <path d={edge.path} />
+                <path d={edge.arrow} className="edge-head" />
+              </g>
+            )
+          })}
+        </svg>
+        {graph.nodes.map((node) => (
+          <article
+            key={node.id}
+            data-issue-id={node.id}
+            className="graph-node-group"
+            style={{ left: node.x, top: node.y, height: GRAPH_NODE_HEIGHT }}
+            onPointerEnter={(event) => {
+              if (event.pointerType === "touch" || !window.matchMedia("(hover: hover) and (pointer: fine)").matches)
+                return
+              setHighlightInput("pointer")
+              setHoveredID(node.id)
+            }}
+            onPointerLeave={() => setHoveredID((current) => (current === node.id ? undefined : current))}
+            onFocusCapture={(event) => {
+              if (event.target instanceof HTMLElement && event.target.matches(":focus-visible")) {
+                setHighlightInput("keyboard")
+                setFocusedID(node.id)
+              }
+            }}
+            onBlurCapture={(event) => {
+              if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget))
+                setFocusedID((current) => (current === node.id ? undefined : current))
+            }}
+          >
+            <button
+              className={`graph-node ${!matches.has(node.id) ? "is-context" : ""} ${focused && !related.has(node.id) ? "graph-dim" : ""} ${node.id === props.selectedID ? "is-selected" : ""} ${node.id === activeID ? "is-focused" : ""} ${props.onChat && node.card.column !== "closed" ? "has-chat" : ""}`}
+              disabled={props.busy}
+              aria-label={`${node.card.issue.title}, ${node.id}, ${statusLabel(node.card)}${!matches.has(node.id) ? ", related issue" : ""}`}
+              title={`${node.card.issue.title} · ${node.id}\nDrag to arrange, or use Shift + arrow keys.`}
+              onFocus={(event) => {
+                if (viewport.current && !drag.current && event.currentTarget.matches(":focus-visible"))
+                  revealGraphNode(viewport.current, event.currentTarget, true)
+              }}
+              onKeyDown={(event) => {
+                if (
+                  !event.shiftKey ||
+                  !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key) ||
+                  props.busy
+                )
+                  return
+                event.preventDefault()
+                const position = {
+                  issueID: node.id,
+                  x: Math.max(0, node.x + (event.key === "ArrowRight" ? 24 : event.key === "ArrowLeft" ? -24 : 0)),
+                  y: Math.max(0, node.y + (event.key === "ArrowDown" ? 24 : event.key === "ArrowUp" ? -24 : 0)),
+                }
+                setOffsets((current) => ({ ...current, [node.id]: position }))
+                void save(event.currentTarget, position)
+              }}
+              onPointerDown={(event) => {
+                if (
+                  event.button !== 0 ||
+                  !event.isPrimary ||
+                  props.busy ||
+                  drag.current ||
+                  canvasDrag.current ||
+                  mapDrag.current ||
+                  !canvas.current
+                )
+                  return
+                event.preventDefault()
+                event.stopPropagation()
+                const rect = canvas.current.getBoundingClientRect()
+                event.currentTarget.setPointerCapture(event.pointerId)
+                suppressedClick.current = undefined
+                drag.current = {
+                  id: node.id,
+                  pointerID: event.pointerId,
+                  element: event.currentTarget,
+                  start: { x: event.clientX, y: event.clientY },
+                  grab: {
+                    x: (event.clientX - rect.left) / zoom - node.x,
+                    y: (event.clientY - rect.top) / zoom - node.y,
+                  },
+                  origin: { x: node.x, y: node.y },
+                  position: { x: node.x, y: node.y },
+                  moved: false,
+                }
+              }}
+              onPointerMove={(event) => {
+                const state = drag.current
+                if (state?.id !== node.id || state.pointerID !== event.pointerId || !canvas.current) return
+                event.preventDefault()
+                const rect = canvas.current.getBoundingClientRect()
+                const position = graphDragUpdate({
+                  point: { x: event.clientX, y: event.clientY },
+                  start: state.start,
+                  canvas: { x: rect.left, y: rect.top },
+                  zoom,
+                  grab: state.grab,
+                  moved: state.moved,
+                })
+                state.moved = position.moved
+                state.position = { x: position.x, y: position.y }
+                if (dragFrame.current) return
+                dragFrame.current = requestAnimationFrame(() => {
+                  dragFrame.current = 0
+                  if (drag.current !== state) return
+                  setOffsets((current) => ({ ...current, [state.id]: state.position }))
+                })
+              }}
+              onPointerUp={(event) => {
+                const state = drag.current
+                if (state?.id !== node.id || state.pointerID !== event.pointerId || !canvas.current) return
+                const rect = canvas.current.getBoundingClientRect()
+                const position = graphDragUpdate({
+                  point: { x: event.clientX, y: event.clientY },
+                  start: state.start,
+                  canvas: { x: rect.left, y: rect.top },
+                  zoom,
+                  grab: state.grab,
+                  moved: state.moved,
+                })
+                drag.current = undefined
+                cancelAnimationFrame(dragFrame.current)
+                dragFrame.current = 0
+                if (position.moved) suppressedClick.current = node.id
+                if (position.x !== state.origin.x || position.y !== state.origin.y) {
+                  setOffsets((current) => ({ ...current, [node.id]: { x: position.x, y: position.y } }))
+                  void save(event.currentTarget, { issueID: node.id, x: position.x, y: position.y })
+                }
+                if (position.x === state.origin.x && position.y === state.origin.y)
+                  setOffsets((current) => Object.fromEntries(Object.entries(current).filter(([id]) => id !== node.id)))
+                if (event.currentTarget.hasPointerCapture(event.pointerId))
+                  event.currentTarget.releasePointerCapture(event.pointerId)
+              }}
+              onPointerCancel={(event) => {
+                if (drag.current?.pointerID === event.pointerId) cancelDrag()
+              }}
+              onLostPointerCapture={(event) => {
+                if (drag.current?.pointerID === event.pointerId) cancelDrag()
+              }}
+              onClick={(event) => {
+                const suppressed = suppressedClick.current === node.id && event.detail !== 0
+                suppressedClick.current = undefined
+                if (suppressed) return
+                event.currentTarget.focus({ preventScroll: true })
+                props.onSelect(node.id)
+              }}
+            >
+              <div className="graph-node-meta">
+                <span
+                  className={`graph-status ${isDeferred(node.card) ? "deferred" : node.card.column === "open" && node.card.issue.blocked ? "blocked" : node.card.column}`}
+                >
+                  {statusLabel(node.card)}
+                </span>
+                {priorityLabel(node.card.issue.priority) !== "Unspecified" && (
+                  <PriorityMarker priority={Number(node.card.issue.priority)} />
+                )}
+              </div>
+              <strong>{node.card.issue.title}</strong>
+              <span className="graph-node-footer">
+                {!matches.has(node.id) && <span>Related</span>}
+                <span className="issue-id">{node.card.issue.id}</span>
+                {node.card.column !== "closed" &&
+                  (node.card.issue.blocked ? (
+                    <span
+                      className="graph-blockers"
+                      aria-label={node.blockedBy ? `Blocked by ${node.blockedBy}` : "Blocked"}
+                    >
+                      <LockKeyhole aria-hidden="true" />
+                      {node.blockedBy || null}
+                    </span>
+                  ) : (
+                    node.unblocks > 0 && <span>Blocks {node.unblocks}</span>
+                  ))}
+              </span>
+            </button>
+            {props.onChat && node.card.column !== "closed" && (
+              <IssueChat
+                className="graph-node-chat"
+                title={node.card.issue.title}
+                busy={props.busy}
+                onClick={() => props.onChat?.(node.id)}
+              />
+            )}
+          </article>
+        ))}
+      </>
+    ),
+    [graph, activeID, props, zoom],
+  )
   const mapScale = Math.min(184 / graph.width, 104 / graph.height)
   return (
     <section className="graph-view" aria-label="Dependency graph" data-highlight-input={highlightInput}>
@@ -343,7 +562,7 @@ export function Graph(props: {
               { value: "dependencies", label: "Connected issues" },
               { value: "critical", label: "Critical issues" },
             ]}
-            onChange={(option) => setScope(option.value)}
+            onChange={(option) => props.view.setScope(option.value)}
           />
         </div>
         <span className="graph-count">
@@ -370,7 +589,7 @@ export function Graph(props: {
             title="Reset zoom to 100%"
             onClick={() => changeZoom(1)}
           >
-            <output aria-label="Zoom level">{Math.round(zoom * 100)}%</output>
+            <output aria-label="Zoom level">{zoom < 0.01 ? "<1" : Math.round(zoom * 100)}%</output>
           </ActionButton>
           <ActionButton
             variant="ghost"
@@ -408,30 +627,22 @@ export function Graph(props: {
                     size="lg"
                     disabled={props.busy || !graph.nodes.length}
                     onClick={() => {
-                      const ids = new Set(graph.nodes.map((node) => node.id))
-                      const arranged = buildAgentBoardGraph({
-                        ...props.board,
-                        columns: props.board.columns.map((column) => ({
-                          ...column,
-                          cards: column.cards.filter((card) => ids.has(card.issue.id)),
-                        })),
-                      })
                       void props
-                        .onSave(arranged.nodes.map((node) => ({ issueID: node.id, x: node.x, y: node.y })))
+                        .onSave(layout.nodes.map((node) => ({ issueID: node.id, x: node.x, y: node.y })))
                         .then((saved) => {
                           setOffsets({})
-                          if (saved !== false) fit(arranged.nodes)
+                          if (saved !== false) fit(layout.nodes)
                         })
                     }}
                   >
                     <LayoutGrid />
                     Auto arrange
                   </ActionButton>
-                  {props.filtered && context.length > 0 && (
+                  {props.filtered && props.view.hasContext && (
                     <CheckField
                       className="checkbox-hit"
                       checked={includeContext}
-                      onCheckedChange={setIncludeContext}
+                      onCheckedChange={props.view.setIncludeContext}
                       label="Show related issues"
                     />
                   )}
@@ -552,209 +763,7 @@ export function Graph(props: {
                 transform: `translate(${canvasPadding.x}px, ${canvasPadding.y}px) scale(${zoom})`,
               }}
             >
-              <svg className="graph-edges" width={graph.width} height={graph.height} aria-hidden="true">
-                {paintedEdges.map((edge) => {
-                  return (
-                    <g
-                      key={edge.id}
-                      className={`${edge.type === "parent-child" ? "edge-parent" : edge.type !== "blocks" ? "edge-related" : ""} ${edge.critical ? "edge-critical" : ""} ${edge.sourceIssueID === activeID || edge.targetIssueID === activeID ? "edge-active" : ""} ${focused && edge.sourceIssueID !== activeID && edge.targetIssueID !== activeID ? "graph-dim" : ""}`}
-                    >
-                      <path d={edge.path} />
-                      <path d={edge.arrow} className="edge-head" />
-                    </g>
-                  )
-                })}
-              </svg>
-              {graph.nodes.map((node) => (
-                <article
-                  key={node.id}
-                  data-issue-id={node.id}
-                  className="graph-node-group"
-                  style={{ left: node.x, top: node.y, height: GRAPH_NODE_HEIGHT }}
-                  onPointerEnter={(event) => {
-                    if (
-                      event.pointerType === "touch" ||
-                      !window.matchMedia("(hover: hover) and (pointer: fine)").matches
-                    )
-                      return
-                    setHighlightInput("pointer")
-                    setHoveredID(node.id)
-                  }}
-                  onPointerLeave={() => setHoveredID((current) => (current === node.id ? undefined : current))}
-                  onFocusCapture={(event) => {
-                    if (event.target instanceof HTMLElement && event.target.matches(":focus-visible")) {
-                      setHighlightInput("keyboard")
-                      setFocusedID(node.id)
-                    }
-                  }}
-                  onBlurCapture={(event) => {
-                    if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget))
-                      setFocusedID((current) => (current === node.id ? undefined : current))
-                  }}
-                >
-                  <button
-                    className={`graph-node ${!matches.has(node.id) ? "is-context" : ""} ${focused && !related.has(node.id) ? "graph-dim" : ""} ${node.id === props.selectedID ? "is-selected" : ""} ${node.id === activeID ? "is-focused" : ""} ${props.onChat && node.card.column !== "closed" ? "has-chat" : ""}`}
-                    disabled={props.busy}
-                    aria-label={`${node.card.issue.title}, ${node.id}, ${statusLabel(node.card)}${!matches.has(node.id) ? ", related issue" : ""}`}
-                    title={`${node.card.issue.title} · ${node.id}\nDrag to arrange, or use Shift + arrow keys.`}
-                    onFocus={(event) => {
-                      if (viewport.current && !drag.current && event.currentTarget.matches(":focus-visible"))
-                        revealGraphNode(viewport.current, event.currentTarget, true)
-                    }}
-                    onKeyDown={(event) => {
-                      if (
-                        !event.shiftKey ||
-                        !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key) ||
-                        props.busy
-                      )
-                        return
-                      event.preventDefault()
-                      const position = {
-                        issueID: node.id,
-                        x: Math.max(
-                          0,
-                          node.x + (event.key === "ArrowRight" ? 24 : event.key === "ArrowLeft" ? -24 : 0),
-                        ),
-                        y: Math.max(0, node.y + (event.key === "ArrowDown" ? 24 : event.key === "ArrowUp" ? -24 : 0)),
-                      }
-                      setOffsets((current) => ({ ...current, [node.id]: position }))
-                      void save(event.currentTarget, position)
-                    }}
-                    onPointerDown={(event) => {
-                      if (
-                        event.button !== 0 ||
-                        !event.isPrimary ||
-                        props.busy ||
-                        drag.current ||
-                        canvasDrag.current ||
-                        mapDrag.current ||
-                        !canvas.current
-                      )
-                        return
-                      event.preventDefault()
-                      event.stopPropagation()
-                      const rect = canvas.current.getBoundingClientRect()
-                      event.currentTarget.setPointerCapture(event.pointerId)
-                      suppressedClick.current = undefined
-                      drag.current = {
-                        id: node.id,
-                        pointerID: event.pointerId,
-                        element: event.currentTarget,
-                        start: { x: event.clientX, y: event.clientY },
-                        grab: {
-                          x: (event.clientX - rect.left) / zoom - node.x,
-                          y: (event.clientY - rect.top) / zoom - node.y,
-                        },
-                        origin: { x: node.x, y: node.y },
-                        position: { x: node.x, y: node.y },
-                        moved: false,
-                      }
-                    }}
-                    onPointerMove={(event) => {
-                      const state = drag.current
-                      if (state?.id !== node.id || state.pointerID !== event.pointerId || !canvas.current) return
-                      event.preventDefault()
-                      const rect = canvas.current.getBoundingClientRect()
-                      const position = graphDragUpdate({
-                        point: { x: event.clientX, y: event.clientY },
-                        start: state.start,
-                        canvas: { x: rect.left, y: rect.top },
-                        zoom,
-                        grab: state.grab,
-                        moved: state.moved,
-                      })
-                      state.moved = position.moved
-                      state.position = { x: position.x, y: position.y }
-                      if (dragFrame.current) return
-                      dragFrame.current = requestAnimationFrame(() => {
-                        dragFrame.current = 0
-                        if (drag.current !== state) return
-                        setOffsets((current) => ({ ...current, [state.id]: state.position }))
-                      })
-                    }}
-                    onPointerUp={(event) => {
-                      const state = drag.current
-                      if (state?.id !== node.id || state.pointerID !== event.pointerId || !canvas.current) return
-                      const rect = canvas.current.getBoundingClientRect()
-                      const position = graphDragUpdate({
-                        point: { x: event.clientX, y: event.clientY },
-                        start: state.start,
-                        canvas: { x: rect.left, y: rect.top },
-                        zoom,
-                        grab: state.grab,
-                        moved: state.moved,
-                      })
-                      drag.current = undefined
-                      cancelAnimationFrame(dragFrame.current)
-                      dragFrame.current = 0
-                      if (position.moved) suppressedClick.current = node.id
-                      if (position.x !== state.origin.x || position.y !== state.origin.y) {
-                        setOffsets((current) => ({ ...current, [node.id]: { x: position.x, y: position.y } }))
-                        void save(event.currentTarget, { issueID: node.id, x: position.x, y: position.y })
-                      }
-                      if (position.x === state.origin.x && position.y === state.origin.y)
-                        setOffsets((current) =>
-                          Object.fromEntries(Object.entries(current).filter(([id]) => id !== node.id)),
-                        )
-                      if (event.currentTarget.hasPointerCapture(event.pointerId))
-                        event.currentTarget.releasePointerCapture(event.pointerId)
-                    }}
-                    onPointerCancel={(event) => {
-                      if (drag.current?.pointerID === event.pointerId) cancelDrag()
-                    }}
-                    onLostPointerCapture={(event) => {
-                      if (drag.current?.pointerID === event.pointerId) cancelDrag()
-                    }}
-                    onClick={(event) => {
-                      const suppressed = suppressedClick.current === node.id && event.detail !== 0
-                      suppressedClick.current = undefined
-                      if (!suppressed) props.onSelect(node.id)
-                    }}
-                  >
-                    <div className="graph-node-meta">
-                      <span
-                        className={`graph-status ${isDeferred(node.card) ? "deferred" : node.card.column === "open" && node.card.issue.blocked ? "blocked" : node.card.column}`}
-                      >
-                        {statusLabel(node.card)}
-                      </span>
-                      {priorityLabel(node.card.issue.priority) !== "Unspecified" && (
-                        <PriorityMarker priority={Number(node.card.issue.priority)} />
-                      )}
-                    </div>
-                    <strong>{node.card.issue.title}</strong>
-                    <span className="graph-node-footer">
-                      {!matches.has(node.id) && <span>Related</span>}
-                      <span className="issue-id">{node.card.issue.id}</span>
-                      {node.card.column !== "closed" &&
-                        (node.card.issue.blocked ? (
-                          <span
-                            className="graph-blockers"
-                            aria-label={node.blockedBy ? `Blocked by ${node.blockedBy}` : "Blocked"}
-                          >
-                            <LockKeyhole aria-hidden="true" />
-                            {node.blockedBy || null}
-                          </span>
-                        ) : (
-                          node.unblocks > 0 && <span>Blocks {node.unblocks}</span>
-                        ))}
-                    </span>
-                  </button>
-                  {props.onChat && node.card.column !== "closed" && (
-                    <ActionButton
-                      className="graph-node-chat"
-                      variant="ghost"
-                      size="sm"
-                      disabled={props.busy}
-                      aria-label={`Discuss ${node.card.issue.title} in a new chat`}
-                      title="Discuss this issue in a new ChatGPT chat"
-                      onClick={() => props.onChat?.(node.id)}
-                    >
-                      <MessageSquare />
-                      Chat
-                    </ActionButton>
-                  )}
-                </article>
-              ))}
+              {content}
             </div>
           </div>
         </div>
@@ -778,7 +787,7 @@ export function Graph(props: {
                     ? "Issues with blockers, parent links, or related links appear here."
                     : "No issues match the current board filters."}
             </p>
-            <ActionButton variant="outline" size="lg" onClick={() => setScope("all")}>
+            <ActionButton variant="outline" size="lg" onClick={() => props.view.setScope("all")}>
               Show all issues
             </ActionButton>
           </div>

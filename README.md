@@ -27,7 +27,7 @@ Search by title or ID in **List**. Open a row to read the description, check wha
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/list-dark.png">
-  <img src="assets/list-light.png" alt="The offline maps issue is open beside the list. It needs download estimates and support for interrupted downloads." width="100%">
+  <img src="assets/list-light.png" alt="The offline maps guide is open beside the list. It’s waiting on the ability to save a region for offline use." width="100%">
 </picture>
 
 ## Find what to do first
@@ -45,7 +45,7 @@ Follow the arrows in **Graph** to see which tasks depend on each other. Here, bo
 Choose **Add to current chat** to discuss the issue, or **Work on issue** to start a new chat with the details attached.
 
 **[OpenCode Desktop](docs/setup.md#opencode-desktop)**<br>
-On a v2 build with MCP Apps enabled, run `/agentboard` and choose **Move to side panel**. Open an issue, choose **Prepare chat draft**, then copy it into your conversation.
+On a v2 build with MCP Apps enabled, run `/agentboard` and choose **Move to side panel**. Choose **Draft** on a card, copy the selected text, and paste it into your conversation.
 
 ---
 

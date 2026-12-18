@@ -52,7 +52,7 @@ export function createServer(
   html: string,
   options: { workspace?: string; desktopState?: string; chooseFolder?: () => Promise<string | null> } = {},
 ) {
-  const server = new McpServer({ name: "agent-board", version: "0.1.37" })
+  const server = new McpServer({ name: "agent-board", version: "0.1.38" })
   const extensions = new OpenAIExtensions(server)
   registerIssueMentions(server, extensions, store)
   const projectChoices = async () => {
@@ -566,8 +566,9 @@ export function createServer(
           .array(
             z.object({
               issueID: identity,
-              x: z.number().finite().min(0).max(100000),
-              y: z.number().finite().min(0).max(100000),
+              // A single chain of 5,000 issues spans almost 1.84 million layout pixels.
+              x: z.number().finite().min(0).max(2_000_000),
+              y: z.number().finite().min(0).max(2_000_000),
             }),
           )
           .max(5000),

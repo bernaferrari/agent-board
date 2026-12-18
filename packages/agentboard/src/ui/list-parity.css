@@ -82,3 +82,10 @@
     height: 44px;
   }
 }
+
+@media (hover: hover) and (pointer: fine) {
+  .issue-list li:not(:hover):not(:focus-within):not(.is-selected) .list-chat {
+    opacity: 0;
+    pointer-events: none;
+  }
+}

@@ -1,6 +1,6 @@
 import "./sheet-layout.css"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
-import type { ReactNode } from "react"
+import type { ReactNode, RefObject } from "react"
 import { Dialog } from "@base-ui/react/dialog"
 import { ActionButton } from "../components/ui/button"
 import { X, TriangleAlert } from "lucide-react"
@@ -61,6 +61,7 @@ export function Modal(props: {
   className?: string
   headerActions?: ReactNode
   bodyHeader?: ReactNode
+  initialFocus?: RefObject<HTMLElement | null>
   restoreFocus?: () => boolean
 }) {
   const [narrow, setNarrow] = useState(() => window.matchMedia("(max-width: 659px)").matches)
@@ -112,7 +113,7 @@ export function Modal(props: {
           ref={popup}
           className={`modal ${props.className ?? ""}`}
           inert={sheet && !props.sheet?.open}
-          initialFocus={sheet && !narrow ? false : undefined}
+          initialFocus={sheet && !narrow ? false : props.initialFocus}
           finalFocus={() => {
             if (props.restoreFocus?.() === false) return false
             // Closing a nonmodal sheet must not pull focus out of search or the board.

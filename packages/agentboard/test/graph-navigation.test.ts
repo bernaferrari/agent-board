@@ -205,3 +205,19 @@ test("minimap navigation recenters outside clicks and clamps captured drags to g
     }),
   ).toMatchObject({ left: 0, top: 0 })
 })
+
+test("Fit includes both ends of a long dependency chain below manual zoom limits", () => {
+  const viewport = { width: 800, height: 460 }
+  const last = 579 * 368
+  const result = graphFitViewport({
+    nodes: [
+      { x: 0, y: 0 },
+      { x: last, y: 0 },
+    ],
+    viewport,
+  })!
+  expect(result.zoom).toBeGreaterThan(0)
+  expect(result.zoom).toBeLessThan(0.01)
+  expect(result.padding.x - result.left).toBeCloseTo(48)
+  expect((last + 276) * result.zoom + result.padding.x - result.left).toBeCloseTo(752)
+})

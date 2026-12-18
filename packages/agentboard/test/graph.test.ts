@@ -168,3 +168,25 @@ test("related links remain visible without introducing false prerequisite depth"
   expect(graph.nodes.map((node) => node.blockedBy)).toEqual([0, 0])
   expect(graph.edges).toHaveLength(2)
 })
+
+test("graph scopes and impact include every issue on a large board", () => {
+  const board = projectBoard(project, [
+    ...Array.from({ length: 205 }, (_, i) => normalizeIssue({ id: "single-" + i, title: "Unrelated" })),
+    normalizeIssue({ id: "start", title: "Start" }),
+    normalizeIssue({ id: "middle", title: "Middle", dependencies: ["start"] }),
+    normalizeIssue({ id: "end", title: "End", dependencies: ["middle"] }),
+  ])
+  const cards = board.columns
+    .flatMap((column) => column.cards)
+    .sort((a, b) => Number(b.issue.id.startsWith("single")) - Number(a.issue.id.startsWith("single")))
+  const graph = (scope: string) => buildAgentBoardGraph(board, "", { cards, scope })
+  expect(graph("all").nodes).toHaveLength(208)
+  expect(graph("all").edges).toHaveLength(2)
+  expect(graph("dependencies").nodes.map((node) => node.id)).toEqual(["start", "middle", "end"])
+  expect(graph("critical").nodes.map((node) => node.id)).toEqual(["start"])
+  const filtered = buildAgentBoardGraph(board, "", {
+    cards: cards.filter((card) => card.issue.id === "start"),
+    scope: "critical",
+  })
+  expect(filtered.nodes[0]?.unblocks).toBe(2)
+})

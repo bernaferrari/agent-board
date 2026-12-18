@@ -2,8 +2,8 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 48px;
-  padding: 6px 8px;
+  min-height: 42px;
+  padding: 3px 8px;
   border-bottom: 1px solid var(--board-line);
   background: var(--board-bg);
 }
@@ -67,7 +67,8 @@
   line-height: 1.5;
 }
 .graph-view .graph-scroll {
-  background-image: radial-gradient(color-mix(in srgb, var(--board-muted) 11%, transparent) 0.8px, transparent 1px);
+  overflow-anchor: none;
+  background-image: radial-gradient(color-mix(in srgb, var(--board-muted) 8%, transparent) 0.8px, transparent 1px);
   background-size: 22px 22px;
   background-attachment: local;
   cursor: grab;
@@ -83,6 +84,8 @@
 .graph-node-group {
   position: absolute;
   width: 276px;
+  content-visibility: auto;
+  overflow-clip-margin: 12px;
 }
 .graph-space {
   position: relative;
@@ -94,13 +97,13 @@
   left: 0;
 }
 .graph-view .graph-edges > g {
-  color: color-mix(in srgb, var(--board-muted) 54%, var(--board-surface));
+  color: color-mix(in srgb, var(--board-muted) 47%, var(--board-surface));
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 .graph-view .graph-edges > g.edge-critical {
-  color: color-mix(in srgb, var(--board-muted) 72%, var(--board-surface));
-  stroke-width: 1.65;
+  color: color-mix(in srgb, var(--board-muted) 60%, var(--board-surface));
+  stroke-width: 1.5;
 }
 .graph-view .graph-edges > g.edge-active {
   color: var(--board-muted);
@@ -123,8 +126,8 @@
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone, var(--issue-slate)) 24%, transparent);
   color: var(--tone, var(--issue-slate));
   font-size: 11px;
-  line-height: 20px;
-  font-weight: 600;
+  line-height: 19px;
+  font-weight: 500;
 }
 .graph-status {
   display: block;
@@ -143,6 +146,7 @@
   height: 12px;
 }
 .graph-node-group .graph-node > strong {
+  font-weight: 500;
   -webkit-line-clamp: 2;
   line-height: 1.35;
 }

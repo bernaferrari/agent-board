@@ -225,10 +225,10 @@ describe("local MCP plugin with real Beads", () => {
     )
     await call("graph_save_positions", {
       projectID,
-      positions: [{ issueID: dependent, x: 200, y: 350 }],
+      positions: [{ issueID: dependent, x: 213_184, y: 350 }],
     })
     expect((await call("board_read", { projectID })).board!.graph.positions).toEqual([
-      { issueID: dependent, x: 200, y: 350 },
+      { issueID: dependent, x: 213_184, y: 350 },
     ])
     const edited = await call("issue_update", {
       projectID,

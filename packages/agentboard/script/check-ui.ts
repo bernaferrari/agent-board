@@ -88,6 +88,8 @@ try {
   await search.press("Enter")
   const sheet = frame.locator(".details-modal")
   await expect(sheet).toBeVisible()
+  await expect(sheet).toHaveCSS("border-top-width", "1px")
+  await expect(sheet).toHaveCSS("border-left-width", "1px")
   await search.fill("")
   await frame.locator(".card-open").first().focus()
   await page.keyboard.press("j")
@@ -123,6 +125,7 @@ try {
   await expect(sheet.locator(".sheet-heading-row")).toContainText(ids[1]!)
   await page.keyboard.press("Escape")
   await frame.locator(".view-switch").getByText("Graph").click()
+  await expect(frame.locator(".toolbar")).toHaveCSS("border-bottom-width", "0px")
   await expect(frame.locator(".graph-node")).toHaveCount(3)
   const connected = frame.locator('.graph-node-group[data-issue-id="' + first + '"]')
   await connected.hover()
@@ -144,6 +147,17 @@ try {
   const fitted = await frame.locator(".graph-canvas").boundingBox()
   await fit.click()
   await expect.poll(() => frame.locator(".graph-canvas").boundingBox()).toEqual(fitted)
+  await page.setViewportSize({ width: 1280, height: 820 })
+  await frame.getByLabel("Graph scope", { exact: true }).click()
+  await frame.getByRole("option", { name: "Connected issues" }).click()
+  await expect(frame.locator(".graph-node")).toHaveCount(2)
+  await connected.locator(".graph-node").click()
+  await expect(sheet.locator(".sheet-heading-row")).toContainText(first)
+  await page.keyboard.press("j")
+  await expect(sheet.locator(".sheet-heading-row")).toContainText(later)
+  await page.keyboard.press("j")
+  await expect(sheet.locator(".sheet-heading-row")).toContainText(later)
+  await page.keyboard.press("Escape")
   for (const profile of ["?opencode", "?theme=dark&composer"]) {
     const panel = await browser.newPage({
       hasTouch: true,
@@ -174,6 +188,17 @@ try {
     await field.fill(first)
     await expect(app.locator(".card-open")).toBeInViewport({ ratio: 0.95 })
     await expect(app.locator(".card-open .drag-grip")).toBeVisible()
+    if (profile === "?opencode") {
+      await app.locator(".card-chat").tap()
+      const draft = app.locator(".copy-dialog textarea")
+      await expect(draft).toBeFocused({ timeout: 12000 })
+      await expect(draft).toHaveValue(new RegExp(first))
+      expect(
+        await draft.evaluate((el: HTMLTextAreaElement) => el.selectionEnd - el.selectionStart === el.value.length),
+      ).toBe(true)
+      await panel.keyboard.press("Escape")
+      await expect(draft).toHaveCount(0)
+    }
     await field.press("Enter")
     const popup = app.locator(".details-modal")
     await popup.getByRole("button", { name: "Show full title" }).click()

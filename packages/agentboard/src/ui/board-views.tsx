@@ -1,3 +1,4 @@
+import { IssueChat } from "./issue-chat"
 import { ActionButton } from "../components/ui/button"
 import { Fragment, memo, useEffect, useMemo, useRef } from "react"
 import { createPortal } from "react-dom"
@@ -7,16 +8,7 @@ import "./board-spacing.css"
 import "./list-parity.css"
 import { REVIEW_LABEL } from "../types"
 import type { CSSProperties, KeyboardEvent, RefObject } from "react"
-import {
-  CircleCheck,
-  CircleDashed,
-  CircleDot,
-  Clock,
-  Eye,
-  GripVertical,
-  LockKeyholeIcon,
-  MessageSquare,
-} from "lucide-react"
+import { CircleCheck, CircleDashed, CircleDot, Clock, Eye, GripVertical, LockKeyholeIcon } from "lucide-react"
 import { moveBefore } from "./board-order"
 import { Picker } from "./controls"
 import { IssueBadges } from "./issue-badges"
@@ -208,20 +200,14 @@ export function Kanban(props: {
                         />
                       </button>
                       {props.onChat && card.column !== "closed" && (
-                        <ActionButton
+                        <IssueChat
                           className="card-chat"
-                          variant="ghost"
-                          size="sm"
-                          disabled={props.busy}
-                          aria-label={`Discuss ${card.issue.title} in a new chat`}
-                          title="Discuss this issue in a new ChatGPT chat. Status stays unchanged."
-                          onPointerDown={(event) => event.stopPropagation()}
+                          title={card.issue.title}
+                          busy={props.busy}
                           onClick={(event) => {
                             if (!drag.suppressClick(event)) props.onChat?.(card.issue.id)
                           }}
-                        >
-                          <MessageSquare /> Chat
-                        </ActionButton>
+                        />
                       )}
                     </article>
                   </Fragment>
@@ -495,17 +481,12 @@ export function IssueList(props: {
                         )}
                       </button>
                       {props.onChat && (
-                        <ActionButton
+                        <IssueChat
                           className="list-chat"
-                          variant="ghost"
-                          size="icon-lg"
-                          disabled={props.busy}
-                          aria-label={`Discuss ${card.issue.title} in a new chat`}
-                          title="Discuss this issue in a new ChatGPT chat. Status stays unchanged."
+                          title={card.issue.title}
+                          busy={props.busy}
                           onClick={() => props.onChat?.(card.issue.id)}
-                        >
-                          <MessageSquare />
-                        </ActionButton>
+                        />
                       )}
                       <Picker
                         compact

@@ -30,13 +30,15 @@ Open the issue and look under **Blocked by** for unfinished prerequisites. **Blo
 
 An open issue appears in **Blocked** while it waits. Finish its prerequisites to return it to **To do**. You can’t drag a card into Blocked.
 
-In Graph, solid arrows run from a prerequisite to the issue that needs it. Dashed lines show parent relationships. Dotted lines show other links. Drag nodes to arrange them, use the minimap to move around, or choose **Fit graph** to see the whole chain. Your layout stays local to the project.
+In Graph, solid arrows run from a prerequisite to the issue that needs it. Dashed lines show parent relationships. Dotted lines show other links. Drag nodes to arrange them and use the minimap to move around. Your layout stays local to the project.
+
+Large graphs open close enough to read the first few issues. Choose **Fit graph** to see the entire graph, or search for an issue to center its connections.
 
 ## Work with an agent
 
 In ChatGPT, choose **Discuss blockers** to ask what needs to happen first. **Work on issue** starts a new conversation about a ready task. **Add to current chat** attaches context without sending a message.
 
-In OpenCode, **Prepare chat draft** loads the latest issue details. Select and copy the text, then paste it into the conversation where you want to work.
+In OpenCode, choose **Draft** on a card or graph node, or the chat icon in List, to discuss an issue. For a work request, open a ready issue and choose **Prepare chat draft**. Copy the selected text and paste it into your conversation.
 
 Use **Notes** to record a decision in Beads. **Activity** shows progress and results the agent has reported to AgentBoard. It can include links to chats or files. A report alone doesn’t change the issue’s status.
 

@@ -42,7 +42,7 @@ Use an [OpenCode Desktop v2 build](https://github.com/anomalyco/opencode/tree/de
 4. In desktop chat, run `/agentboard`. This asks the model to open the board and uses a model turn. OpenCode may ask you to allow the tool call.
 5. Choose the project. Select **Move to side panel** above the board to keep it next to chat.
 
-OpenCode’s embedded board can prepare a draft. To send it, choose **Select all**, copy with ⌘C or Ctrl+C, and paste it into chat.
+Choose **Draft** on a card to prepare a discussion. The text is already selected. Copy with ⌘C or Ctrl+C, then paste into chat.
 
 ## If the board doesn’t open
 

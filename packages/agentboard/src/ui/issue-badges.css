@@ -49,9 +49,9 @@
 .issue-badges .priority-badge[class*="priority-"] {
   color: var(--issue-badge-tone, var(--issue-slate));
   background: color-mix(in oklch, var(--issue-badge-tone, var(--issue-slate)) 8%, var(--board-bg));
-  border: 1px solid color-mix(in oklch, var(--issue-badge-tone, var(--issue-slate)) 24%, var(--board-bg));
-  min-height: 20px;
-  padding: 1px 6px;
+  border: 1px solid color-mix(in oklch, var(--issue-badge-tone, var(--issue-slate)) 19%, var(--board-bg));
+  min-height: 18px;
+  padding: 0 5px;
   line-height: 16px;
 }
 .issue-badges .type-badge {
