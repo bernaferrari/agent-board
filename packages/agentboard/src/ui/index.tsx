@@ -74,7 +74,10 @@ function Workspace() {
   const [savedDrafts, setSavedDrafts] = useState<Record<string, IssueDraft>>({})
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({})
   const [setup, setSetup] = useState<{ name: string; directory: string; tracker?: TrackerStatus }>()
+  const [chatDraft, setChatDraft] = useState("")
+  const canSend = !!extensions.message || !!app.getHostCapabilities()?.message?.text
   const [setupRequestSent, setSetupRequestSent] = useState("")
+  const checkSetup = !canSend || setupRequestSent === setup?.directory
   const [limits, setLimits] = useState(initialLimits)
   const [dragID, setDragID] = useState<string>()
   const [dropColumn, setDropColumn] = useState<string>()
@@ -111,7 +114,7 @@ function Workspace() {
   }
   const filtered = !!query.trim() || filterCount > 0
   const visibleBoard = !!board && !choosing
-  const modal = !!draft || !!card || !!setup || !!deleting
+  const modal = !!chatDraft || !!draft || !!card || !!setup || !!deleting
   const current = useRef({ snapshot, ready, choosing, modal, dragID, allCards, deleting: !!deleting })
   current.current = { snapshot, ready, choosing, modal, dragID, allCards, deleting: !!deleting }
   const projectName =
@@ -528,9 +531,10 @@ function Workspace() {
     if (projectLoad.current === controller) projectLoad.current = undefined
   }
   const openChat = (issueID: string, intent: "work" | "discuss" = "discuss") =>
-    void perform("Sending to ChatGPT…", async () => {
+    void perform(extensions.message ? "Sending to ChatGPT…" : "Preparing draft…", async () => {
       if (!board) return
       const result = await call<{ prompt: string }>("issue_context", { projectID: board.project.id, issueID, intent })
+      if (!extensions.message) return setChatDraft(result.prompt)
       if ((await send(result.prompt, "new")) === "cancelled") return
       setNotice(
         intent === "work"
@@ -604,6 +608,7 @@ function Workspace() {
   }
   const copy = (text: string, message: string) =>
     perform("Copying…", async () => {
+      if (!navigator.clipboard) throw new Error("Clipboard unavailable. Select the text and copy it manually.")
       await navigator.clipboard.writeText(text)
       setNotice(message)
     })
@@ -1250,52 +1255,50 @@ function Workspace() {
                   size="lg"
                   disabled={!!busy}
                   onClick={() =>
-                    void copy(setupPrompt(setup.directory), "Setup request copied. Paste it into a chat to continue.")
+                    !canSend
+                      ? setChatDraft(setupPrompt(setup.directory))
+                      : void copy(
+                          setupPrompt(setup.directory),
+                          "Setup request copied. Paste it into a chat to continue.",
+                        )
                   }
                 >
                   <Copy />
-                  Copy setup request
+                  {canSend ? "Copy setup request" : "Prepare setup draft"}
                 </ActionButton>
                 <ActionButton
                   size="lg"
                   disabled={!!busy || !ready}
                   onClick={() =>
-                    void perform(
-                      setupRequestSent === setup.directory ? "Checking folder…" : "Opening setup chat…",
-                      async () => {
-                        if (setupRequestSent === setup.directory) {
-                          const project = await call<{ directory: string; name: string; tracker: TrackerStatus }>(
-                            "project_inspect",
-                            { directory: setup.directory },
-                          )
-                          if (project.tracker !== "present") {
-                            setNotice("Still waiting for setup. Finish it in chat, then check again.")
-                            return
-                          }
-                          accept(await call<Snapshot>("project_connect", { directory: setup.directory }))
-                          clearFilters()
-                          setChoosing(false)
-                          setSetup(undefined)
-                          setSetupRequestSent("")
+                    void perform(checkSetup ? "Checking folder…" : "Opening setup chat…", async () => {
+                      if (checkSetup) {
+                        const project = await call<{ directory: string; name: string; tracker: TrackerStatus }>(
+                          "project_inspect",
+                          { directory: setup.directory },
+                        )
+                        if (project.tracker !== "present") {
+                          setNotice("Still waiting for setup. Finish it in chat, then check again.")
                           return
                         }
-                        if (
-                          (await send(setupPrompt(setup.directory), extensions.message ? "new" : "active")) ===
-                          "cancelled"
-                        )
-                          return
-                        setSetupRequestSent(setup.directory)
-                        setNotice("Setup request sent. Finish setup in ChatGPT, then check for your board here.")
-                      },
-                    )
+                        accept(await call<Snapshot>("project_connect", { directory: setup.directory }))
+                        clearFilters()
+                        setChoosing(false)
+                        setSetup(undefined)
+                        setSetupRequestSent("")
+                        return
+                      }
+                      if (
+                        (await send(setupPrompt(setup.directory), extensions.message ? "new" : "active")) ===
+                        "cancelled"
+                      )
+                        return
+                      setSetupRequestSent(setup.directory)
+                      setNotice("Setup request sent. Finish setup in ChatGPT, then check for your board here.")
+                    })
                   }
                 >
                   <ExternalLink />
-                  {setupRequestSent === setup.directory
-                    ? "Check for board"
-                    : extensions.message
-                      ? "Set up in new chat"
-                      : "Set up in this chat"}
+                  {checkSetup ? "Check for board" : extensions.message ? "Set up in new chat" : "Set up in this chat"}
                 </ActionButton>
               </>
             )
@@ -1306,16 +1309,43 @@ function Workspace() {
             <p>
               {setup.tracker === "unavailable"
                 ? "This folder cannot be reached. Reconnect its drive or check the path, then refresh your projects."
-                : "This folder does not have an issue board yet. ChatGPT can set up the local tracker and open the board for you."}
+                : "This folder does not have an issue board yet. Use the setup request to create a local tracker, then check for the board."}
             </p>
             <code>{setup.directory}</code>
           </div>
           {setup.tracker !== "unavailable" && (
             <p className="hint">
               The board stores tasks and prerequisites in your project folder using Beads. Setup starts only when you
-              send the request to ChatGPT.
+              send the request in chat.
             </p>
           )}
+        </Modal>
+      )}
+      {chatDraft && (
+        <Modal
+          title="Chat draft"
+          subtitle="Copy this request and paste it into your chat. Nothing has been sent."
+          busy={!!busy}
+          onClose={() => {
+            setChatDraft("")
+            clearFeedback()
+          }}
+          error={error}
+          notice={notice}
+          footer={
+            <ActionButton disabled={!!busy} onClick={() => void copy(chatDraft, "Draft copied.")}>
+              <Copy /> Copy draft
+            </ActionButton>
+          }
+        >
+          <textarea
+            className="w-full resize-none"
+            rows={10}
+            aria-label="Chat draft"
+            readOnly
+            value={chatDraft}
+            onFocus={(event) => event.currentTarget.select()}
+          />
         </Modal>
       )}
       {!busy && !modal && !card && notice && (

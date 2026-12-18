@@ -5,6 +5,7 @@
   "packageManager": "bun@1.4.2",
   "workspaces": ["packages/agentboard"],
   "scripts": {
+    "opencode:config": "bun packages/agentboard/script/opencode.ts",
     "build": "bun run --cwd packages/agentboard build",
     "dev": "bun run --cwd packages/agentboard dev",
     "package": "bun run --cwd packages/agentboard package",

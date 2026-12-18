@@ -10,6 +10,12 @@ async function binaryFor(directory: string) {
   const metadata = await Bun.file(path.join(directory, ".beads/metadata.json"))
     .json()
     .catch(() => undefined)
+  // Match the original desktop's explicit CLI override for pre-migration server trackers.
+  if (metadata?.dolt_mode === "server" && Bun.env.BD_BIN) {
+    const override = Bun.which(Bun.env.BD_BIN)
+    if (!override) throw new Error("BD_BIN does not point to an executable Beads CLI.")
+    return override
+  }
   const primary = Bun.which("bd")
   if (!primary) throw new Error("Beads (bd) is missing from the desktop PATH.")
   if (metadata?.dolt_mode !== "embedded") return primary

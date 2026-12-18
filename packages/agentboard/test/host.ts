@@ -57,36 +57,54 @@ const palettes = {
 } satisfies Record<string, Partial<McpUiStyles>>
 
 const frame = document.querySelector<HTMLIFrameElement>("iframe")!
+const inline = new URLSearchParams(location.search).has("opencode")
 const bridge = new AppBridge(
   null,
-  { name: "AgentBoard test host", version: "1.0.0" },
+  { name: inline ? "opencode" : "AgentBoard test host", version: "1.0.0" },
+  inline
+    ? { serverTools: {}, serverResources: {}, openLinks: {}, logging: {} }
+    : {
+        serverTools: {},
+        ...(new URLSearchParams(location.search).has("noContext")
+          ? {}
+          : {
+              updateModelContext: {
+                text: {},
+                ...(new URLSearchParams(location.search).has("textContextOnly") ? {} : { structuredContent: {} }),
+              },
+            }),
+        message: { text: {} },
+        openLinks: {},
+        experimental: new URLSearchParams(location.search).has("basicHost")
+          ? {}
+          : { "openai/message": {}, "openai/modelContext": {} },
+      },
   {
-    serverTools: {},
-    ...(new URLSearchParams(location.search).has("noContext")
-      ? {}
+    hostContext: inline
+      ? {
+          theme: "light",
+          displayMode: "inline",
+          availableDisplayModes: ["inline"],
+          platform: "desktop",
+          containerDimensions: { maxHeight: 640 },
+        }
       : {
-          updateModelContext: {
-            text: {},
-            ...(new URLSearchParams(location.search).has("textContextOnly") ? {} : { structuredContent: {} }),
-          },
-        }),
-    message: { text: {} },
-    openLinks: {},
-    experimental: new URLSearchParams(location.search).has("basicHost")
-      ? {}
-      : { "openai/message": {}, "openai/modelContext": {} },
-  },
-  {
-    hostContext: {
-      theme: new URLSearchParams(location.search).get("theme") === "dark" ? "dark" : "light",
-      displayMode: "fullscreen",
-      availableDisplayModes: ["fullscreen"],
-      safeAreaInsets: new URLSearchParams(location.search).has("insets")
-        ? { top: 24, right: 20, bottom: 180, left: 12 }
-        : { top: 0, right: 0, bottom: 0, left: 0 },
-    },
+          theme: new URLSearchParams(location.search).get("theme") === "dark" ? "dark" : "light",
+          displayMode: "fullscreen",
+          availableDisplayModes: ["fullscreen"],
+          safeAreaInsets: new URLSearchParams(location.search).has("insets")
+            ? { top: 24, right: 20, bottom: 180, left: 12 }
+            : { top: 0, right: 0, bottom: 0, left: 0 },
+        },
   },
 )
+
+if (inline) {
+  frame.style.height = "160px"
+  bridge.onsizechange = ({ height }) => {
+    if (height) frame.style.height = Math.min(height, 640) + "px"
+  }
+}
 
 const calls = { read: 0, handshake: 0 }
 async function tool(params: Record<string, unknown>) {

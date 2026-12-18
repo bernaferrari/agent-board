@@ -429,17 +429,21 @@ export function IssueDetails(props: {
                         : "default"
                     }
                     size="lg"
-                    disabled={props.busy || !props.ready || (!props.canHandoff && !props.canAttach)}
+                    disabled={props.busy || !props.ready}
                     title={
                       props.canHandoff
                         ? `Send this issue to a new ChatGPT chat for ${discussion ? "discussion" : "work"}. Its status stays unchanged.`
-                        : "Attach this issue as context without sending a message"
+                        : props.canAttach
+                          ? "Attach this issue as context without sending a message"
+                          : "Prepare a prompt to paste into chat"
                     }
-                    onClick={props.canHandoff ? props.onHandoff : props.onAttach}
+                    onClick={props.canHandoff || !props.canAttach ? props.onHandoff : props.onAttach}
                   >
                     <MessageSquare />
                     {!props.canHandoff
-                      ? "Add to current chat"
+                      ? props.canAttach
+                        ? "Add to current chat"
+                        : "Prepare chat draft"
                       : props.card.issue.blocked
                         ? "Discuss blockers"
                         : discussion

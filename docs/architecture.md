@@ -2,6 +2,14 @@
 
 The standalone plugin replaces the OpenCode monorepo. It keeps the AgentBoard workflow and adapts the original dependency graph projection, while rebuilding its rendering without OpenCode UI, server or session imports.
 
+## Maintenance policy
+
+Keep shared changes on `chatgpt-plugin`. Both current desktop hosts run the same build. The original TypeScript OpenCode fork lives on `agent-board` for reproducibility and targeted fixes. Backport only fixes that apply to its own UI or server. Avoid merging upstream desktop rewrites into either branch.
+
+OpenCode launches the bundle with `--opencode`. The server suggests its working directory and keeps a separate SQLite store. The web UI chooses display mode, context and handoff from negotiated capabilities. The [Rust MCP Apps bridge](https://github.com/anomalyco/opencode/blob/dbeb18441b303f52eee6f0000951e95749ca5401/packages/desktop/apps/desktop/src/surfaces/mcp_apps/bridge.rs) defines the inline profile. No Rust fork or OpenCode runtime dependency is needed.
+
+After building, run `bun run validate` and `bun script/smoke.ts` in `packages/agentboard` to exercise both stdio launch paths. Run `bun run preview` and compare `/?opencode` with `/` for the inline and fullscreen profiles. Verify a real issue opens, the inline frame expands, and preparing a draft leaves the status unchanged. Verify native rendering separately on a build with MCP Apps enabled.
+
 ## Runtime boundaries
 
 ChatGPT desktop starts the plugin's bundled Bun stdio process from `mcp.json`. Protocol messages use stdout. The process exposes tools and one self-contained `text/html;profile=mcp-app` resource. No public HTTP server or remote origin is required. Host PATH must contain Bun and Beads.

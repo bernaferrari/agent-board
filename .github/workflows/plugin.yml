@@ -1,4 +1,4 @@
-name: ChatGPT desktop plugin
+name: AgentBoard desktop hosts
 on:
   push:
     branches: [chatgpt-plugin]
@@ -16,6 +16,8 @@ jobs:
       - run: bun typecheck
         working-directory: packages/agentboard
       - run: bun run build
+      - run: bun run validate
+        working-directory: packages/agentboard
       - run: bun script/smoke.ts
         working-directory: packages/agentboard
       - run: bun run package

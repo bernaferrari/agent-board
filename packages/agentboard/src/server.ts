@@ -50,13 +50,18 @@ const write = {
 export function createServer(
   store: Store,
   html: string,
-  options: { desktopState?: string; chooseFolder?: () => Promise<string | null> } = {},
+  options: { workspace?: string; desktopState?: string; chooseFolder?: () => Promise<string | null> } = {},
 ) {
-  const server = new McpServer({ name: "agent-board", version: "0.1.31" })
+  const server = new McpServer({ name: "agent-board", version: "0.1.32" })
   const extensions = new OpenAIExtensions(server)
   registerIssueMentions(server, extensions, store)
   const projectChoices = async () => {
-    const desktop = await readDesktopProjects(options.desktopState)
+    const desktop = options.workspace
+      ? {
+          suggestions: [{ directory: options.workspace, name: path.basename(options.workspace) || options.workspace }],
+          projectProblem: undefined,
+        }
+      : await readDesktopProjects(options.desktopState)
     const projects = store.list()
     const desktopPaths = new Set(desktop.suggestions.map((item) => item.directory))
     const suggestions = [
@@ -146,7 +151,7 @@ export function createServer(
     {
       title: "AgentBoard Workspace",
       description:
-        "Open the local Beads board in ChatGPT desktop. Shows Board, List and Graph views. Call with no arguments to open the workspace, or a projectID and optional issueID to open a connected project and its issue sheet.",
+        "Open the local Beads board in the desktop workspace. Shows Board, List and Graph views. Call with no arguments to open the workspace, or a projectID and optional issueID to open a connected project and its issue sheet.",
       inputSchema: { projectID: projectID.optional(), issueID: identity.optional() },
       annotations: readOnly,
       _meta: {
@@ -309,7 +314,7 @@ export function createServer(
     {
       title: "Read issue context",
       description:
-        "Reload a Beads issue, its dependencies and a local ChatGPT handoff prompt. Reading context does not start an agent or change the issue.",
+        "Reload a Beads issue, its dependencies and a local chat handoff prompt. Reading context does not start an agent or change the issue.",
       inputSchema: { projectID, issueID: identity, intent: z.enum(["work", "discuss"]).default("work") },
       annotations: readOnly,
     },
@@ -587,10 +592,13 @@ function response(data: Record<string, unknown>) {
 }
 
 if (import.meta.main) {
+  const workspace = process.argv.includes("--opencode") ? process.cwd() : undefined
   const store = await createStore(
-    Bun.env.PLUGIN_DATA ?? Bun.env.AGENTBOARD_DATA_DIR ?? path.join(homedir(), ".agentboard"),
+    workspace
+      ? (Bun.env.AGENTBOARD_DATA_DIR ?? path.join(homedir(), ".agentboard", "opencode"))
+      : (Bun.env.PLUGIN_DATA ?? Bun.env.AGENTBOARD_DATA_DIR ?? path.join(homedir(), ".agentboard")),
   )
   if (Bun.env.AGENTBOARD_PROJECT_DIRECTORY) await store.connect(Bun.env.AGENTBOARD_PROJECT_DIRECTORY)
-  const server = createServer(store, await Bun.file(new URL("./board.html", import.meta.url)).text())
+  const server = createServer(store, await Bun.file(new URL("./board.html", import.meta.url)).text(), { workspace })
   await server.connect(new StdioServerTransport())
 }

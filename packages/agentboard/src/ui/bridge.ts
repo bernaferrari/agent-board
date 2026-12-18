@@ -6,7 +6,11 @@ import { deliverChatMessage } from "./chat-handoff"
 import { readIssueSelection, readIssueLink } from "../issue-selection"
 import { createContextTracker, contextForHost } from "./context-sync"
 
-export const app = new App({ name: "AgentBoard", version: "0.1.31" }, { availableDisplayModes: ["fullscreen"] })
+export const app = new App(
+  { name: "AgentBoard", version: "0.1.32" },
+  { availableDisplayModes: ["fullscreen", "inline"] },
+  { autoResize: false },
+)
 export const extensions = new OpenAIExtensions(app)
 const contextTracker = createContextTracker()
 
@@ -28,13 +32,24 @@ export async function connect(
     }
   }
   await app.connect(undefined, { timeout: 10000 }).catch((cause: unknown) => {
-    throw requestError(cause, "ChatGPT didn’t finish connecting. Retry loading to reconnect.")
+    throw requestError(cause, "The desktop app didn’t finish connecting. Retry loading to reconnect.")
   })
   theme()
+  const context = app.getHostContext()
+  // Auto-resize would report the initial frame height and race our request for the host's maximum.
   if (
-    app.getHostContext()?.displayMode === "inline" &&
-    app.getHostContext()?.availableDisplayModes?.includes("fullscreen")
-  )
+    context?.displayMode === "inline" &&
+    !context.availableDisplayModes?.includes("fullscreen") &&
+    context.containerDimensions &&
+    "maxHeight" in context.containerDimensions
+  ) {
+    void app
+      .sendSizeChanged({ height: context.containerDimensions.maxHeight, width: window.innerWidth })
+      .catch(() => undefined)
+    return
+  }
+  app.setupSizeChangedNotifications()
+  if (context?.displayMode === "inline" && context.availableDisplayModes?.includes("fullscreen"))
     void app.requestDisplayMode({ mode: "fullscreen" }).catch(() => undefined)
 }
 
@@ -49,7 +64,10 @@ export async function call<T>(name: string, args: Record<string, unknown> = {}, 
           { timeout: name === "project_list" ? 15000 : 65000 },
         )
         .catch((cause: unknown) => {
-          throw requestError(cause, "ChatGPT didn’t return the result in time. Refresh before trying the action again.")
+          throw requestError(
+            cause,
+            "The desktop app didn’t return the result in time. Refresh before trying the action again.",
+          )
         }),
     ),
     options,

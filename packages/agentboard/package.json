@@ -2,14 +2,14 @@
   "name": "@agentboard/plugin",
   "private": true,
   "type": "module",
-  "version": "0.1.31",
+  "version": "0.1.32",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "bun script/build.ts",
     "typecheck": "tsc --noEmit",
     "package": "bun script/package.ts",
     "preview": "bun script/preview.ts",
-    "validate": "bun script/validate.ts",
+    "validate": "bun script/validate.ts && bun test ./script/opencode.test.ts",
     "format": "prettier --write src script test vite.config.ts"
   },
   "dependencies": {
