@@ -469,7 +469,7 @@ export function IssueDetails(props: {
           {props.card.issue.blocked && (
             <p className="explanation warning">
               {waiting
-                ? "Finish the issues under Blocked by before starting this one."
+                ? "Resolve the blockers below to start this issue."
                 : "Marked as blocked. Return it to To do when it is ready."}
               {!waiting && (
                 <ActionButton variant="ghost" size="lg" disabled={props.busy} onClick={() => props.onStatus("open")}>

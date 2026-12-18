@@ -7,7 +7,7 @@ import "./board-spacing.css"
 import "./list-parity.css"
 import { REVIEW_LABEL } from "../types"
 import type { CSSProperties, RefObject } from "react"
-import { LockKeyholeIcon, MessageSquare } from "lucide-react"
+import { CircleCheck, CircleDashed, CircleDot, Clock, Eye, LockKeyholeIcon, MessageSquare } from "lucide-react"
 import { moveBefore } from "./board-order"
 import { Picker } from "./controls"
 import { IssueBadges } from "./issue-badges"
@@ -278,27 +278,31 @@ export function Kanban(props: {
 }
 
 function LaneHeading(props: { id: string; title: string; count: number }) {
+  const Icon = laneIcons.get(props.id) ?? CircleDashed
   return (
-    <>
-      {props.id === "blocked" ? (
-        <LockKeyholeIcon className="column-icon" aria-hidden="true" />
-      ) : (
-        <span className={`status-dot ${props.id}`} />
-      )}
+    <span className={`lane-label ${props.id}`}>
+      <Icon aria-hidden="true" />
       {props.title}
       <span className="column-count">{props.count}</span>
-    </>
+    </span>
   )
 }
 
+const laneIcons = new Map([
+  ["blocked", LockKeyholeIcon],
+  ["in_progress", CircleDot],
+  ["needs_review", Eye],
+  ["closed", CircleCheck],
+  ["deferred", Clock],
+])
+
 function CardContent(props: { card: AgentBoardCard; previews: boolean; hasChat?: boolean; blockerCount?: number }) {
+  const preview = props.previews && descriptionPreview(props.card.issue.description)
   return (
     <>
-      <strong>{props.card.issue.title}</strong>
       <IssueBadges issue={props.card.issue} density="compact" />
-      {props.previews && descriptionPreview(props.card.issue.description) && (
-        <span className="card-description">{descriptionPreview(props.card.issue.description)}</span>
-      )}
+      <strong data-status={props.card.column}>{props.card.issue.title}</strong>
+      {preview && <span className="card-description">{preview}</span>}
       <span className={`card-footer ${props.hasChat && props.card.column !== "closed" ? "has-chat" : ""}`}>
         <span className="issue-id">{props.card.issue.id}</span>
         {extraStatus(props.card) && !isDeferred(props.card) && <span className="hint">{statusLabel(props.card)}</span>}
@@ -388,9 +392,7 @@ export function IssueList(props: {
         .map((group) => (
           <section className="list-group" key={group.id} aria-label={group.title}>
             <h2>
-              <span className={`status-dot ${group.id}`} />
-              {group.title}
-              <span className="column-count">{group.cards.length}</span>
+              <LaneHeading id={group.id} title={group.title} count={group.cards.length} />
             </h2>
             <ul>
               {group.cards

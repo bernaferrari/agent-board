@@ -47,7 +47,7 @@ export function statusOptions(card: AgentBoardCard) {
     ...Status.options.map((value) => ({
       value,
       label:
-        value === "in_progress" && card.issue.blocked
+        value === "in_progress" && card.issue.blocked && card.column !== value
           ? "In progress · blocked"
           : value === card.column && !isDeferred(card) && !extraStatus(card)
             ? statusLabel(card)

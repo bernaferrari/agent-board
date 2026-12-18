@@ -13,6 +13,7 @@ import {
   projectAction,
   projectChoices,
   statusLabel,
+  statusOptions,
   typeLabel,
 } from "../src/ui/presentation"
 import { planningPrompt, setupPrompt } from "../src/prompts"
@@ -83,6 +84,16 @@ test("blocked grouping is derived, keeps each card once and clears when prerequi
   expect(groups[0].cards.map(statusLabel)).toEqual(["Blocked", "Blocked"])
   expect(groups[1].cards.map(statusLabel)).toEqual(["To do"])
   expect(groups[2].cards.map(statusLabel)).toEqual(["In progress"])
+  expect(statusOptions(groups[2].cards[0])).toContainEqual({
+    value: "in_progress",
+    label: "In progress",
+    disabled: true,
+  })
+  expect(statusOptions(groups[0].cards[0])).toContainEqual({
+    value: "in_progress",
+    label: "In progress · blocked",
+    disabled: true,
+  })
   expect(groups.flatMap((group) => group.cards)).toHaveLength(4)
   expect(waiting.columns[0].cards.find((card) => card.issue.id === "dependent")?.column).toBe("open")
   expect(boardGroups(board.columns.flatMap((column) => column.cards))[0].cards).toHaveLength(0)

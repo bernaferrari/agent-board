@@ -53,7 +53,7 @@ function Workspace() {
   const [epic, setEpic] = useState("all")
   const [sort, setSort] = useState("priority")
   const [workflow, setWorkflow] = useState("all")
-  const [previews, setPreviews] = useState(false)
+  const [previews, setPreviews] = useState(true)
   const [choosing, setChoosing] = useState(true)
   const [showProjects, setShowProjects] = useState(false)
   const [quickProject, setQuickProject] = useState<string>()

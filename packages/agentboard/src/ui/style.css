@@ -374,7 +374,7 @@ label {
   background: var(--color-text-info, var(--color-background-info-solid));
 }
 .status-dot.needs_review {
-  background: var(--color-text-warning, var(--color-background-warning-solid));
+  background: var(--issue-purple);
 }
 .status-dot.closed {
   background: var(--color-text-success, var(--color-background-success-solid));
@@ -1460,7 +1460,20 @@ dd {
   padding: 3px;
   border-radius: 9px;
 }
+.view-switch button svg {
+  width: 15px;
+  height: 15px;
+}
+@media (max-width: 840px) {
+  .view-switch button svg {
+    display: none;
+  }
+}
 .view-switch button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   padding: 0 12px;
   min-height: 30px;
   font-size: 13px;
@@ -1667,8 +1680,8 @@ dd {
   -webkit-line-clamp: 3;
 }
 .card-description {
-  -webkit-line-clamp: 1;
-  font-size: 12px;
+  -webkit-line-clamp: 2;
+  font-size: 13px;
   line-height: 1.45;
 }
 .issue-badges {
@@ -1725,7 +1738,7 @@ dd {
   min-width: 0;
 }
 .card-footer > .issue-id {
-  flex: 1;
+  flex: 0 1 auto;
   white-space: nowrap;
 }
 .card-chat {
@@ -1915,9 +1928,9 @@ dd {
   justify-content: flex-start;
 }
 .sheet-content .dependency-list li {
-  border: 0;
-  border-radius: 0;
-  padding: 4px 0;
+  border: 1px solid var(--board-line);
+  border-radius: 9px;
+  padding: 10px;
 }
 .sheet-content .dependency-open strong {
   font-weight: 500;
@@ -1979,7 +1992,7 @@ dd {
   border-top: 0;
 }
 .sheet-content .explanation {
-  margin-top: 0;
+  margin: 0 0 16px;
   font-size: 13px;
 }
 .section-count {
@@ -2114,7 +2127,7 @@ dd {
   gap: 8px;
 }
 .kanban {
-  grid-template-columns: repeat(var(--board-columns, 5), 280px);
+  grid-template-columns: repeat(var(--board-columns, 5), clamp(248px, (100% - 48px) / 5, 320px));
   gap: 12px;
   padding-bottom: 4px;
 }
@@ -2141,31 +2154,72 @@ dd {
   text-align: left;
   cursor: grab;
 }
-.lane-title .column-count {
-  margin-left: auto;
+.lane-label {
+  --tone: var(--issue-slate);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.035em;
+  text-transform: uppercase;
+}
+.lane-label.blocked { --tone: var(--issue-red); }
+.lane-label.in_progress { --tone: var(--issue-blue); }
+.lane-label.needs_review { --tone: var(--issue-purple); }
+.lane-label.closed { --tone: var(--issue-green); }
+.lane-label.deferred { --tone: var(--issue-amber); }
+.lane-label svg,
+.lane-label .column-count {
+  color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 11%, transparent);
+  border-radius: 6px;
+}
+.lane-label svg {
+  width: 24px;
+  height: 24px;
+  padding: 4px;
+}
+.lane-label .column-count {
+  margin: 0;
+  font: 600 11px/18px var(--font-sans, system-ui);
+  min-width: 18px;
+  padding: 0 5px;
+  text-align: center;
 }
 .column-cards {
   gap: 8px;
   padding: 2px 2px calc(10px + var(--board-composer-clearance));
 }
-.issue-card {
+.issue-card,
+.graph-node-group .graph-node {
   background: var(--board-bg);
-  border: 1px solid var(--board-line);
-  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--board-line) 80%, transparent);
+  border-radius: 10px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 6%);
 }
 .issue-card:hover {
-  border-color: var(--board-muted);
+  border-color: color-mix(in srgb, var(--board-muted) 60%, transparent);
+}
+.issue-card:has(.card-open:focus-visible) {
+  outline: 2px solid var(--board-text);
+  outline-offset: 0;
 }
 .issue-card.is-selected {
   border-color: var(--board-text);
 }
 .card-open {
+  grid-template-columns: minmax(0, 1fr);
   padding: 12px;
-  gap: 8px;
+  gap: 7px;
+}
+.card-open strong[data-status="closed"] {
+  color: var(--board-muted);
+  text-decoration: line-through;
 }
 .card-open strong {
   font-weight: 600;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.45;
 }
 .card-open .issue-badges {
@@ -2186,8 +2240,14 @@ dd {
 .priority-badge.priority-1 {
   color: var(--board-text);
 }
+.card-footer,
+.graph-node-footer {
+  border-top: 1px solid color-mix(in srgb, var(--board-line) 70%, transparent);
+  padding-top: 8px;
+}
 .card-footer {
-  margin-top: 2px;
+  justify-content: flex-start;
+  margin-top: 3px;
 }
 .issue-card:has(.card-chat) {
   position: relative;
@@ -2199,7 +2259,7 @@ dd {
 .card-chat[data-slot="button"] {
   position: absolute;
   right: 6px;
-  bottom: 10px;
+  bottom: 7px;
   height: 28px;
   padding-inline: 6px;
   font-size: 12px;
@@ -2266,7 +2326,7 @@ dd {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 11px;
+  font-size: 12px;
 }
 .graph-node-meta .issue-badges {
   margin-left: auto;
@@ -2388,7 +2448,7 @@ dd {
     transition: padding-right 240ms cubic-bezier(0.22, 1, 0.36, 1);
   }
   .workspace-board.sheet-open {
-    padding-right: calc(420px + var(--board-safe-right));
+    padding-right: calc(436px + var(--board-safe-right));
   }
 }
 @media (min-width: 660px) and (max-width: 1000px) {
@@ -2396,7 +2456,7 @@ dd {
     width: 360px;
   }
   .workspace-board.sheet-open {
-    padding-right: calc(360px + var(--board-safe-right));
+    padding-right: calc(376px + var(--board-safe-right));
   }
 }
 @media (max-width: 900px) {
@@ -2482,8 +2542,8 @@ dd {
   justify-content: flex-end;
 }
 .project-switch {
-  width: clamp(160px, 14vw, 220px);
-  min-width: 160px;
+  width: auto;
+  min-width: 0;
   max-width: 220px;
   justify-content: flex-start;
   padding: 0 8px;

@@ -739,7 +739,7 @@ export function Graph(props: {
                       <span className="issue-id">{node.card.issue.id}</span>
                       <span>
                         {node.card.column === "closed"
-                          ? "Done"
+                          ? ""
                           : node.card.issue.blocked
                             ? node.blockedBy
                               ? `Blocked by ${node.blockedBy}`

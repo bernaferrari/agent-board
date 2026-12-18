@@ -1,37 +1,52 @@
-# AgentBoard
+<h1 align="center">
+  <img src="plugins/agent-board/assets/icon.svg" width="56" height="56" alt=""><br>
+  AgentBoard
+</h1>
 
-AgentBoard puts your [Beads](https://github.com/gastownhall/beads) issues beside your chat in **ChatGPT** or **OpenCode Desktop**. See what’s ready to start, what’s blocked, and what needs your review.
+<p align="center">
+  A board for the issues you and your coding agent work on together.<br>
+  Open it beside your chat in <strong>ChatGPT</strong> or <strong>OpenCode Desktop</strong>.
+</p>
 
-[Set up ChatGPT](docs/setup.md#chatgpt-desktop) · [Set up OpenCode](docs/setup.md#opencode-desktop)
+<p align="center">
+  <a href="docs/setup.md"><strong>Get started</strong></a> &nbsp;·&nbsp;
+  <a href="docs/usage.md">User guide</a> &nbsp;·&nbsp;
+  <a href="docs/development.md">Development</a>
+</p>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/board-dark.png">
-  <img src="assets/board-light.png" alt="Trailhead’s board with offline maps blocked, interrupted downloads in progress, and the tile cache in review." width="100%">
+  <img src="assets/board-light.png" alt="A board with five columns. Each issue shows its priority, a short description and a lock count if it’s blocked." width="100%">
 </picture>
 
-Beads is an issue tracker that lives in your project folder. If you already use it, open the folder and your board is ready. Drag a card to change its status and you’ll see the change in the terminal, too.
+AgentBoard reads the [Beads](https://github.com/gastownhall/beads) issues in your project folder. Drag a card into **In review** and your agent sees the new status in Beads. When your agent closes an issue, it shows up in **Done**.
 
-## What’s holding up offline maps?
+## Pick up an issue
 
-The first card in **Blocked** is “Save a region for offline use.” Open it in **List** and you can see why. The app needs to show how big a download will be and pick up where it left off if the connection drops.
+Search by title or ID in **List**. Open a row to read the description, check what’s blocking it, or leave a note. The rest of the list stays in view.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/list-dark.png">
-  <img src="assets/list-light.png" alt="The selected offline maps issue beside the backlog, with its two prerequisites under Blocked by." width="100%">
+  <img src="assets/list-light.png" alt="The offline maps issue is open beside the list. It needs download estimates and support for interrupted downloads." width="100%">
 </picture>
 
-Switch to **Graph** and follow the arrows back one more step. Both tasks depend on **Cache trail tiles on device**. Reviewing the tile cache is the next step for both.
+## Find what to do first
+
+Follow the arrows in **Graph** to see which tasks depend on each other. Here, both download tasks need the same tile cache. Reviewing that one change can unblock both.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/graph-dark.png">
-  <img src="assets/graph-light.png" alt="The tile cache leads to two download tasks, which both feed into offline maps, testing, and documentation." width="100%">
+  <img src="assets/graph-light.png" alt="Cache trail tiles on device leads to two download tasks. Both lead to Save a region for offline use." width="100%">
 </picture>
 
-## Bring an issue into chat
+## Bring the issue into chat
 
-- **ChatGPT desktop** — Add the issue to your current chat, or start a new one to discuss a blocker or work on a task.
-- **OpenCode Desktop** — Run `/agentboard` and choose **Move to side panel**. Open an issue, choose **Prepare chat draft**, then copy the draft into your conversation.
+**[ChatGPT desktop](docs/setup.md#chatgpt-desktop)**<br>
+Choose **Add to current chat** to discuss the issue, or **Work on issue** to start a new chat with the details attached.
 
-When the work is ready, move the card to **In review**. Check the result, then choose **Mark done**.
+**[OpenCode Desktop](docs/setup.md#opencode-desktop)**<br>
+On a v2 build with MCP Apps enabled, run `/agentboard` and choose **Move to side panel**. Open an issue, choose **Prepare chat draft**, then copy it into your conversation.
 
-[Installation](docs/setup.md) · [Using AgentBoard](docs/usage.md) · [Development](docs/development.md) · [Original TypeScript desktop](https://github.com/bernaferrari/agent-board/tree/legacy-typescript) · [MIT license](LICENSE)
+---
+
+[Original TypeScript desktop app](https://github.com/bernaferrari/agent-board/tree/legacy-typescript) · [MIT license](LICENSE)

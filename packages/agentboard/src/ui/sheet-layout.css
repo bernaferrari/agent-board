@@ -74,7 +74,7 @@
 .modal.details-modal .modal-body {
   padding-top: 16px;
   scrollbar-width: thin;
-  scrollbar-gutter: stable both-edges;
+  scrollbar-gutter: stable;
 }
 .modal.details-modal > .sheet-tabs {
   flex: none;

@@ -67,6 +67,9 @@
   line-height: 1.5;
 }
 .graph-view .graph-scroll {
+  background-image: radial-gradient(color-mix(in srgb, var(--board-muted) 20%, transparent) 0.8px, transparent 1px);
+  background-size: 18px 18px;
+  background-attachment: local;
   cursor: grab;
   touch-action: none;
 }

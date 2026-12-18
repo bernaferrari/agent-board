@@ -2,7 +2,7 @@ import { Checkbox } from "@base-ui/react/checkbox"
 import { SelectRoot, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select"
 import { Toggle } from "@base-ui/react/toggle"
 import { ToggleGroup } from "@base-ui/react/toggle-group"
-import { Check } from "lucide-react"
+import { Check, Columns3, List, Network } from "lucide-react"
 import type { ReactNode } from "react"
 
 export function Picker<Value extends string>(props: {
@@ -76,9 +76,18 @@ export function ViewSwitch(props: {
         if (values[0]) props.onChange(values[0])
       }}
     >
-      <Toggle value="board">Board</Toggle>
-      <Toggle value="list">List</Toggle>
-      <Toggle value="graph">Graph</Toggle>
+      <Toggle value="board">
+        <Columns3 aria-hidden="true" />
+        Board
+      </Toggle>
+      <Toggle value="list">
+        <List aria-hidden="true" />
+        List
+      </Toggle>
+      <Toggle value="graph">
+        <Network aria-hidden="true" />
+        Graph
+      </Toggle>
     </ToggleGroup>
   )
 }
