@@ -2,7 +2,7 @@
   <img src="assets/opengraph-image.png" alt="AgentBoard" width="100%">
 </p>
 
-This branch preserves the original TypeScript OpenCode desktop. For **OpenCode Desktop (Rust)** or **ChatGPT desktop**, use the [shared AgentBoard MCP app](https://github.com/bernaferrari/agent-board/tree/chatgpt-plugin#readme). All three editions read existing Beads trackers. Choose a compatible `bd` executable for your tracker before switching editions.
+This branch preserves the original TypeScript OpenCode desktop. For **OpenCode Desktop (Rust)** or **ChatGPT desktop**, use the [shared AgentBoard MCP app](https://github.com/bernaferrari/agent-board/tree/agent-board#readme). All three editions read existing Beads trackers. Choose a compatible `bd` executable for your tracker before switching editions.
 
 AgentBoard turns your [Beads](https://github.com/gastownhall/beads) issues into a workspace where you and your coding models can plan, review, and hand off work together.
 
@@ -66,7 +66,7 @@ If you already use Beads, open your project in AgentBoard to see the same issues
 Install Bun **1.4.4** and put the Beads `bd` CLI on your PATH.
 
 ```bash
-git clone --branch agent-board https://github.com/bernaferrari/agent-board.git
+git clone --branch legacy-typescript https://github.com/bernaferrari/agent-board.git
 cd agent-board
 bun install --frozen-lockfile
 bun run dev:desktop
