@@ -6,7 +6,7 @@
 - Read an existing Beads tracker without reinitializing it. Keep Needs Review as the `agentboard:review` label and preserve unrelated labels.
 - Resolve connected project IDs on the server. Spawn Beads with argument arrays, never a shell; report failures instead of rendering an empty board.
 - Run tests and `bun typecheck` from `packages/agentboard`, never the repository root.
-- The transformation branch is `chatgpt-plugin`; the historical source branch is `agent-board`. Do not reintroduce OpenCode runtime imports.
+- The default branch is `agent-board`; the historical source branch is `legacy-typescript`. Do not reintroduce OpenCode runtime imports.
 
 ## Branch Names
 

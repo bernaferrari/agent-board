@@ -74,7 +74,8 @@ function Workspace() {
   const [savedDrafts, setSavedDrafts] = useState<Record<string, IssueDraft>>({})
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({})
   const [setup, setSetup] = useState<{ name: string; directory: string; tracker?: TrackerStatus }>()
-  const [chatDraft, setChatDraft] = useState("")
+  const [selection, setSelection] = useState<{ title: string; text: string }>()
+  const selectionField = useRef<HTMLTextAreaElement>(null)
   const canSend = !!extensions.message || !!app.getHostCapabilities()?.message?.text
   const [setupRequestSent, setSetupRequestSent] = useState("")
   const checkSetup = !canSend || setupRequestSent === setup?.directory
@@ -114,7 +115,7 @@ function Workspace() {
   }
   const filtered = !!query.trim() || filterCount > 0
   const visibleBoard = !!board && !choosing
-  const modal = !!chatDraft || !!draft || !!card || !!setup || !!deleting
+  const modal = !!selection || !!draft || !!card || !!setup || !!deleting
   const current = useRef({ snapshot, ready, choosing, modal, dragID, allCards, deleting: !!deleting })
   current.current = { snapshot, ready, choosing, modal, dragID, allCards, deleting: !!deleting }
   const projectName =
@@ -534,7 +535,7 @@ function Workspace() {
     void perform(extensions.message ? "Sending to ChatGPT…" : "Preparing draft…", async () => {
       if (!board) return
       const result = await call<{ prompt: string }>("issue_context", { projectID: board.project.id, issueID, intent })
-      if (!extensions.message) return setChatDraft(result.prompt)
+      if (!extensions.message) return setSelection({ title: "Chat draft", text: result.prompt })
       if ((await send(result.prompt, "new")) === "cancelled") return
       setNotice(
         intent === "work"
@@ -608,9 +609,11 @@ function Workspace() {
   }
   const copy = (text: string, message: string) =>
     perform("Copying…", async () => {
-      if (!navigator.clipboard) throw new Error("Clipboard unavailable. Select the text and copy it manually.")
-      await navigator.clipboard.writeText(text)
-      setNotice(message)
+      if (!navigator.clipboard) return setSelection({ title: "Copy text", text })
+      await navigator.clipboard.writeText(text).then(
+        () => setNotice(message),
+        () => setSelection({ title: "Copy text", text }),
+      )
     })
   return (
     <main
@@ -1256,7 +1259,7 @@ function Workspace() {
                   disabled={!!busy}
                   onClick={() =>
                     !canSend
-                      ? setChatDraft(setupPrompt(setup.directory))
+                      ? setSelection({ title: "Setup draft", text: setupPrompt(setup.directory) })
                       : void copy(
                           setupPrompt(setup.directory),
                           "Setup request copied. Paste it into a chat to continue.",
@@ -1321,29 +1324,35 @@ function Workspace() {
           )}
         </Modal>
       )}
-      {chatDraft && (
+      {selection && (
         <Modal
-          title="Chat draft"
-          subtitle="Copy this request and paste it into your chat. Nothing has been sent."
+          title={selection.title}
+          subtitle="Select the text and press ⌘C or Ctrl+C to copy it."
           busy={!!busy}
           onClose={() => {
-            setChatDraft("")
+            setSelection(undefined)
             clearFeedback()
           }}
           error={error}
           notice={notice}
           footer={
-            <ActionButton disabled={!!busy} onClick={() => void copy(chatDraft, "Draft copied.")}>
-              <Copy /> Copy draft
+            <ActionButton
+              onClick={() => {
+                selectionField.current?.focus()
+                selectionField.current?.select()
+              }}
+            >
+              Select all
             </ActionButton>
           }
         >
           <textarea
             className="w-full resize-none"
             rows={10}
-            aria-label="Chat draft"
+            ref={selectionField}
+            aria-label={selection.title}
             readOnly
-            value={chatDraft}
+            value={selection.text}
             onFocus={(event) => event.currentTarget.select()}
           />
         </Modal>

@@ -4,11 +4,13 @@ The standalone plugin replaces the OpenCode monorepo. It keeps the AgentBoard wo
 
 ## Maintenance policy
 
-Keep shared changes on `chatgpt-plugin`. Both current desktop hosts run the same build. The original TypeScript OpenCode fork lives on `agent-board` for reproducibility and targeted fixes. Backport only fixes that apply to its own UI or server. Avoid merging upstream desktop rewrites into either branch.
+Keep shared changes on `agent-board`. Both current desktop hosts run the same build. The original TypeScript OpenCode fork lives on `legacy-typescript` for reproducibility and targeted fixes. Backport only fixes that apply to its own UI or server. Avoid merging upstream desktop rewrites into either branch.
 
 OpenCode launches the bundle with `--opencode`. The server suggests its working directory and keeps a separate SQLite store. The web UI chooses display mode, context and handoff from negotiated capabilities. The [Rust MCP Apps bridge](https://github.com/anomalyco/opencode/blob/dbeb18441b303f52eee6f0000951e95749ca5401/packages/desktop/apps/desktop/src/surfaces/mcp_apps/bridge.rs) defines the inline profile. No Rust fork or OpenCode runtime dependency is needed.
 
 After building, run `bun run validate` and `bun script/smoke.ts` in `packages/agentboard` to exercise both stdio launch paths. Run `bun run preview` and compare `/?opencode` with `/` for the inline and fullscreen profiles. Verify a real issue opens, the inline frame expands, and preparing a draft leaves the status unchanged. Verify native rendering separately on a build with MCP Apps enabled.
+
+Rune renders the desktop shell. Its [MCP Apps host](https://github.com/anomalyco/opencode/blob/dev/packages/desktop/apps/desktop/src/surfaces/mcp_apps/server.rs) embeds the same React board as ChatGPT in a sandboxed frame. The OpenCode config adds a slash command to request the board through the model. Keep issue mutations, layouts and graph logic shared. If a workflow requires native controls, use a [Psychoscript plugin](https://github.com/anomalyco/opencode/blob/dev/packages/desktop/crates/opencode-plugin-spec/docs/writing-a-plugin.md) for those controls. For example, a native command could insert an unsent draft into the composer. The MCP frame has no access to that service.
 
 ## Runtime boundaries
 

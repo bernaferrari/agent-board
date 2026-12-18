@@ -8,6 +8,13 @@ console.log(
     {
       $schema: "https://opencode.ai/config.json",
       experimental: { mcp_apps: true },
+      commands: {
+        agentboard: {
+          description: "Open the AgentBoard workspace",
+          template:
+            "Call the agentboard MCP server's board_open tool once with no arguments. Do not change any issues.",
+        },
+      },
       mcp: {
         servers: {
           agentboard: { type: "local", command: [Bun.which("bun") ?? process.execPath, server, "--opencode"] },

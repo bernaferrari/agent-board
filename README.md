@@ -1,12 +1,12 @@
 # AgentBoard for ChatGPT and OpenCode Desktop
 
-Open your local [Beads](https://github.com/steveyegge/beads) issues in [ChatGPT desktop](#chatgpt-desktop) or [OpenCode Desktop (Rust)](#opencode-desktop-rust). Both use the same MCP app. The [original TypeScript desktop](https://github.com/bernaferrari/agent-board/tree/agent-board) remains available as a standalone fork.
+Open your local [Beads](https://github.com/steveyegge/beads) issues in [ChatGPT desktop](#chatgpt-desktop) or [OpenCode Desktop (Rust)](#opencode-desktop-rust). Both use the same MCP app. The [original TypeScript desktop](https://github.com/bernaferrari/agent-board/tree/legacy-typescript) remains available as a standalone fork.
 
 The plugin has three synchronized views: **Board**, **List**, and **Graph**. Beads owns issue status, priority, notes and dependencies. The desktop host owns conversations and model execution. The plugin runs locally over stdio and requires no API key, OpenCode server, Electron shell or hosted service.
 
 ## OpenCode Desktop (Rust)
 
-Use an [OpenCode v2 desktop build](https://github.com/anomalyco/opencode/tree/dev/packages/desktop) with experimental MCP Apps, Bun and a compatible Beads CLI. From the root of the `chatgpt-plugin` checkout, run
+Use an [OpenCode v2 desktop build](https://github.com/anomalyco/opencode/tree/dev/packages/desktop) with experimental MCP Apps, Bun and a compatible Beads CLI. From the root of the `agent-board` checkout, run
 
 ```sh
 bun install --frozen-lockfile
@@ -14,9 +14,9 @@ bun run build
 bun run opencode:config
 ```
 
-Merge the printed `experimental.mcp_apps` and `mcp.servers.agentboard` settings into the target project's `opencode.json`. Keep other settings intact. The command prints absolute paths and leaves your config alone. Regenerate them if you move the checkout. Keep the server's working directory unset so OpenCode supplies the current workspace.
+Merge the printed `experimental.mcp_apps`, `commands.agentboard` and `mcp.servers.agentboard` settings into the target project's `opencode.json`. Keep other settings intact. The command prints absolute paths and leaves your config alone. Regenerate them if you move the checkout. Keep the server's working directory unset so OpenCode supplies the current workspace.
 
-Run `opencode mcp list` in the target project to check the connection. Ask OpenCode to “Call AgentBoard’s board_open tool with no arguments.” Choose the workspace in the inline board. OpenCode may ask for tool permissions. **Prepare chat draft** loads the selected issue and gives you text to paste. You can select it manually if clipboard access is blocked. The Rust host currently supports inline apps and rejects direct messages and context updates. A CLI connection alone cannot display the board.
+Run `opencode mcp list` in the target project to check the connection. Run `/agentboard` in chat to ask the model to call `board_open`. This uses a model turn. Choose the workspace in the inline board. OpenCode may ask for tool permissions. **Prepare chat draft** loads the selected issue and gives you text to paste. Use **Select all** and copy with ⌘C or Ctrl+C in Rune’s sandbox. The Rust host currently supports inline apps and rejects direct messages and context updates. A CLI connection alone cannot display the board.
 
 OpenCode suggestions come from the workspace and its own saved choices. State defaults to `~/.agentboard/opencode`. For a legacy server tracker, set `environment.BD_BIN` on the local MCP server to the absolute path of a compatible Beads binary. Opening a folder never migrates or initializes a tracker.
 
@@ -49,7 +49,7 @@ For a private portable archive:
 bun run package
 ```
 
-This writes `releases/agent-board-0.1.32.zip`, including the bundled server, self-contained HTML, manifests, icon, license and workflow skills. The archive needs no dependency installation after extraction; Bun and Beads remain host prerequisites. Use the local plugin installation flow for stdio packages. Account upload by itself cannot provide a local runtime to web or mobile clients.
+This writes `releases/agent-board-0.1.33.zip`, including the bundled server, self-contained HTML, manifests, icon, license and workflow skills. The archive needs no dependency installation after extraction; Bun and Beads remain host prerequisites. Use the local plugin installation flow for stdio packages. Account upload by itself cannot provide a local runtime to web or mobile clients.
 
 ## Work with a project
 
@@ -106,7 +106,7 @@ plugins/agent-board/          Portable ChatGPT plugin and workflow skills
 releases/                    Generated private plugin archive
 ```
 
-This transformation is on `chatgpt-plugin`. The original OpenCode-based app remains in the `agent-board` branch and Git history. The MIT attribution is preserved.
+The shared desktop app is on `agent-board`. The original OpenCode-based app remains in the `legacy-typescript` branch and Git history. The MIT attribution is preserved.
 
 
 The component system uses shadcn with Base UI and Lucide icons. ChatGPT/Codex supplies colors and fonts through the host theme bridge; its component styling does not dictate the board. The OpenAI UI component package is removed. Pinned MCP Apps and OpenAI Extensions SDKs continue to handle tool calls, host context, and chat integration.

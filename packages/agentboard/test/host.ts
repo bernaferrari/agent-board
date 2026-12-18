@@ -100,6 +100,8 @@ const bridge = new AppBridge(
 )
 
 if (inline) {
+  frame.setAttribute("sandbox", "allow-scripts allow-forms")
+  frame.allow = "clipboard-read 'none'; clipboard-write 'none'"
   frame.style.height = "160px"
   bridge.onsizechange = ({ height }) => {
     if (height) frame.style.height = Math.min(height, 640) + "px"
@@ -164,7 +166,16 @@ transport.onmessage = (message, extra) => {
     void fetch("/capture", { method: "POST", body: JSON.stringify({ kind: "wire-message", params: message.params }) })
   forward?.(message, extra)
 }
-frame.src = new URLSearchParams(location.search).has("motionProbe") ? "/board?motionProbe" : "/board"
+if (inline) {
+  const policy =
+    "default-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: data:; style-src 'self' 'unsafe-inline' blob: data:; img-src 'self' data: blob:; font-src 'self' data: blob:; worker-src 'self' blob:; form-action 'none'; base-uri 'self'"
+  frame.srcdoc =
+    '<!doctype html><meta http-equiv="Content-Security-Policy" content="' +
+    policy +
+    '">' +
+    (await (await fetch("/board")).text())
+}
+if (!inline) frame.src = new URLSearchParams(location.search).has("motionProbe") ? "/board?motionProbe" : "/board"
 
 document.querySelector<HTMLButtonElement>("[data-issue-context]")?.addEventListener("click", () => {
   const projectID = document.querySelector<HTMLInputElement>("[data-context-project]")!.value

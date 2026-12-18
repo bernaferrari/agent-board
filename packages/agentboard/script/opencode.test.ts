@@ -26,6 +26,7 @@ test("OpenCode launches the built MCP app in its workspace without importing Cod
       }),
     )
     const open = (await client.listTools()).tools.find((tool) => tool.name === "board_open")
+    expect(config.commands.agentboard.template).toContain(open!.name)
     expect(open?._meta?.ui).toMatchObject({ resourceUri: "ui://agent-board/workspace" })
     const document = (await client.readResource({ uri: "ui://agent-board/workspace" })).contents[0]
     expect(document.mimeType).toBe("text/html;profile=mcp-app")
