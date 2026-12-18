@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react"
 import { Combobox } from "@base-ui/react/combobox"
 import { Popover } from "@base-ui/react/popover"
-import { ChevronDown, EyeIcon, PencilIcon, Paperclip, MessageSquare, Tag, X } from "lucide-react"
+import { ChevronDown, EyeIcon, PencilIcon, Paperclip, MessageSquare, Tag, Trash2, ListChecks, X } from "lucide-react"
 import { HostPopoverPositioner, useHostCollisionPadding } from "./host-layout"
 import { RichText } from "./rich-text"
 import { ActionButton } from "../components/ui/button"
@@ -75,7 +75,10 @@ export function IssueComposer(props: {
                       (!props.canPlan &&
                         !props.draft.title.trim() &&
                         !props.draft.description.trim() &&
-                        !props.draft.labels?.length)
+                        !props.draft.labels?.length &&
+                        !props.draft.pendingLabel?.trim() &&
+                        props.draft.priority === 2 &&
+                        props.draft.type === "task")
                     }
                     aria-label="More creation options"
                   >
@@ -114,6 +117,7 @@ export function IssueComposer(props: {
                             props.onPlan()
                           }}
                         >
+                          <ListChecks />
                           {props.draft.title.trim() || props.draft.description.trim() ? "Plan in chat" : "Suggest work"}
                         </ActionButton>
                       </>
@@ -127,7 +131,7 @@ export function IssueComposer(props: {
                         props.onDiscard()
                       }}
                     >
-                      Discard draft
+                      <Trash2 /> Discard draft
                     </ActionButton>
                   </Popover.Popup>
                 </HostPopoverPositioner>
@@ -159,9 +163,9 @@ export function IssueEditor(props: {
 }) {
   const fileInput = useRef<HTMLInputElement>(null)
   const titleInput = useRef<HTMLTextAreaElement>(null)
-  const [label, setLabel] = useState("")
+  const label = props.draft.pendingLabel ?? ""
   const [labelOpen, setLabelOpen] = useState(false)
-  const [tagging, setTagging] = useState(!!props.draft.labels?.length)
+  const [tagging, setTagging] = useState(!!props.draft.labels?.length || !!label)
   const [preview, setPreview] = useState(false)
   const [dragging, setDragging] = useState(false)
   useLayoutEffect(() => {
@@ -188,25 +192,33 @@ export function IssueEditor(props: {
     try {
       const value = labelToAdd(input)
       if (!value) return
-      props.onChange({ ...props.draft, labels: [...new Set([...(props.draft.labels ?? []), value])] })
-      setLabel("")
+      props.onChange({ ...props.draft, labels: [...new Set([...(props.draft.labels ?? []), value])], pendingLabel: "" })
       setLabelOpen(false)
     } catch (cause) {
       props.onError(cause instanceof Error ? cause.message : String(cause))
     }
   }
+  const editor = useRef<typeof props | null>(null)
+  useLayoutEffect(() => {
+    editor.current = props
+    return () => {
+      editor.current = null
+    }
+  })
   const importBrief = async (transfer: Parameters<typeof draftFromDrop>[0]) => {
     setPreview(false)
     await draftFromDrop(transfer)
       .then((incoming) => {
+        const current = editor.current
+        if (!current || current.busy) return
         const description =
-          props.draft.title || props.draft.description
-            ? [props.draft.description, incoming.title, incoming.description].filter(Boolean).join("\n\n")
+          current.draft.title || current.draft.description
+            ? [current.draft.description, incoming.title, incoming.description].filter(Boolean).join("\n\n")
             : incoming.description
         if (description.length > 50000) throw new Error("Keep the combined description under 50,000 characters.")
-        props.onChange({ ...props.draft, title: props.draft.title || incoming.title, description })
+        current.onChange({ ...current.draft, title: current.draft.title || incoming.title, description })
       })
-      .catch((cause: unknown) => props.onError(cause instanceof Error ? cause.message : String(cause)))
+      .catch((cause: unknown) => editor.current?.onError(cause instanceof Error ? cause.message : String(cause)))
   }
   return (
     <form
@@ -233,7 +245,7 @@ export function IssueEditor(props: {
         void importBrief(event.dataTransfer)
       }}
       onKeyDown={(event) => {
-        if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+        if (!event.nativeEvent.isComposing && (event.metaKey || event.ctrlKey) && event.key === "Enter") {
           event.preventDefault()
           if (!props.busy) event.currentTarget.requestSubmit()
         }
@@ -390,15 +402,17 @@ export function IssueEditor(props: {
                 filter={null}
                 value={props.draft.labels ?? []}
                 inputValue={label}
-                open={labelOpen}
+                open={labelOpen && suggestions.length > 0}
                 onOpenChange={setLabelOpen}
-                onInputValueChange={setLabel}
+                onInputValueChange={(value, details) => {
+                  // The combobox clears its filter on blur. A typed label is part of the draft.
+                  if (details.reason === "input-change") props.onChange({ ...props.draft, pendingLabel: value })
+                }}
                 onItemHighlighted={(value) => {
                   highlightedLabel.current = value
                 }}
                 onValueChange={(values) => {
-                  props.onChange({ ...props.draft, labels: values })
-                  setLabel("")
+                  props.onChange({ ...props.draft, labels: values, pendingLabel: "" })
                   setLabelOpen(false)
                 }}
               >
@@ -421,7 +435,11 @@ export function IssueEditor(props: {
                       return
                     }
                     if (!["Enter", "Tab", ","].includes(event.key) || !label.trim()) return
-                    if (event.key === "Enter" && highlightedLabel.current && !event.metaKey && !event.ctrlKey) return
+                    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+                      event.preventBaseUIHandler()
+                      return
+                    }
+                    if (event.key === "Enter" && labelOpen && suggestions.length && highlightedLabel.current) return
                     event.preventBaseUIHandler()
                     event.preventDefault()
                     event.stopPropagation()

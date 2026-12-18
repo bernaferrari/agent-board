@@ -70,6 +70,8 @@ export function IssueDetails(props: {
   onAddNote: () => void
 }) {
   const editButton = useRef<HTMLButtonElement>(null)
+  const moreButton = useRef<HTMLButtonElement>(null)
+  const dependencyButton = useRef<HTMLButtonElement>(null)
   const wasEditing = useRef(!!props.editDraft)
   const [search, setSearch] = useState("")
   const [adding, setAdding] = useState(false)
@@ -146,8 +148,8 @@ export function IssueDetails(props: {
   return (
     <Tabs.Root value={tab} onValueChange={setTab} className="contents">
       <Modal
-        sheet={props.sheet}
-        title={props.card.issue.title}
+        sheet={{ ...props.sheet, section: props.editDraft ? "edit" : tab }}
+        title={props.editDraft ? "Edit issue" : props.card.issue.title}
         subtitle={props.card.issue.id}
         subtitleIcon={
           <span
@@ -158,7 +160,7 @@ export function IssueDetails(props: {
         busy={props.busy}
         onClose={props.onClose}
         error={props.error}
-        className="details-modal"
+        className={props.editDraft ? "details-modal editing-issue" : "details-modal"}
         bodyHeader={
           <Tabs.List className="sheet-tabs" aria-label="Issue information">
             <Tabs.Tab value="details">Details</Tabs.Tab>
@@ -203,6 +205,7 @@ export function IssueDetails(props: {
                     variant="ghost"
                     size="icon-lg"
                     disabled={props.busy}
+                    ref={moreButton}
                     aria-label="More issue actions"
                     title="More issue actions"
                   >
@@ -300,75 +303,6 @@ export function IssueDetails(props: {
             </Popover.Root>
           </div>
         }
-        summary={
-          props.editDraft ? undefined : (
-            <>
-              {props.onReveal && (
-                <div className="selection-scope">
-                  <span>Outside current filters</span>
-                  <ActionButton variant="ghost" size="lg" onClick={props.onReveal}>
-                    Show on board
-                  </ActionButton>
-                </div>
-              )}
-              <div className="sheet-status">
-                <label htmlFor="issue-status">Status</label>
-                <Picker
-                  id="issue-status"
-                  value={isDeferred(props.card) || extraStatus(props.card) ? "current" : props.card.column}
-                  disabled={props.busy}
-                  options={statusOptions(props.card)}
-                  onChange={(option) => props.onStatus(option.value)}
-                />
-              </div>
-              <div className="sheet-status">
-                <label htmlFor="issue-type">Type</label>
-                <Picker
-                  id="issue-type"
-                  value={String(props.card.issue.raw.issue_type ?? "unspecified")}
-                  disabled={props.busy}
-                  options={Array.from(
-                    new Set([String(props.card.issue.raw.issue_type ?? "unspecified"), ...IssueType.options]),
-                  ).map((value) => ({
-                    value,
-                    label: value === "unspecified" ? "No type" : typeLabel(value),
-                    icon: <IssueTypeMarker type={value} />,
-                    disabled: !IssueType.safeParse(value).success,
-                  }))}
-                  onChange={(option) => props.onProperty({ type: option.value })}
-                />
-              </div>
-              <div className="sheet-status">
-                <label htmlFor="issue-priority">Priority</label>
-                <Picker
-                  id="issue-priority"
-                  value={props.card.issue.priority === undefined ? "unspecified" : String(props.card.issue.priority)}
-                  disabled={props.busy}
-                  options={[
-                    ...(!PRIORITIES[Number(props.card.issue.priority)] || props.card.issue.priority === undefined
-                      ? [
-                          {
-                            value:
-                              props.card.issue.priority === undefined
-                                ? "unspecified"
-                                : String(props.card.issue.priority),
-                            label: "No priority",
-                            disabled: true,
-                          },
-                        ]
-                      : []),
-                    ...PRIORITIES.map((_, value) => ({
-                      value: String(value),
-                      label: priorityLabel(value),
-                      icon: <PriorityMarker priority={value} />,
-                    })),
-                  ]}
-                  onChange={(option) => props.onProperty({ priority: Number(option.value) })}
-                />
-              </div>
-            </>
-          )
-        }
         footer={
           <div className="sheet-next-step">
             <div className="sheet-next-actions">
@@ -458,7 +392,74 @@ export function IssueDetails(props: {
         }
       >
         <Tabs.Panel value="details">
-          {isDeferred(props.card) && (
+          {!props.editDraft && (
+            <div className="sheet-summary">
+              {props.onReveal && (
+                <div className="selection-scope">
+                  <span>Outside current filters</span>
+                  <ActionButton variant="ghost" size="lg" onClick={props.onReveal}>
+                    Show on board
+                  </ActionButton>
+                </div>
+              )}
+              <div className="sheet-status">
+                <label htmlFor="issue-status">Status</label>
+                <Picker
+                  id="issue-status"
+                  value={isDeferred(props.card) || extraStatus(props.card) ? "current" : props.card.column}
+                  disabled={props.busy}
+                  options={statusOptions(props.card)}
+                  onChange={(option) => props.onStatus(option.value)}
+                />
+              </div>
+              <div className="sheet-status">
+                <label htmlFor="issue-type">Type</label>
+                <Picker
+                  id="issue-type"
+                  value={String(props.card.issue.raw.issue_type ?? "unspecified")}
+                  disabled={props.busy}
+                  options={Array.from(
+                    new Set([String(props.card.issue.raw.issue_type ?? "unspecified"), ...IssueType.options]),
+                  ).map((value) => ({
+                    value,
+                    label: value === "unspecified" ? "No type" : typeLabel(value),
+                    icon: <IssueTypeMarker type={value} />,
+                    disabled: !IssueType.safeParse(value).success,
+                  }))}
+                  onChange={(option) => props.onProperty({ type: option.value })}
+                />
+              </div>
+              <div className="sheet-status">
+                <label htmlFor="issue-priority">Priority</label>
+                <Picker
+                  id="issue-priority"
+                  value={props.card.issue.priority === undefined ? "unspecified" : String(props.card.issue.priority)}
+                  disabled={props.busy}
+                  options={[
+                    ...(!PRIORITIES[Number(props.card.issue.priority)] || props.card.issue.priority === undefined
+                      ? [
+                          {
+                            value:
+                              props.card.issue.priority === undefined
+                                ? "unspecified"
+                                : String(props.card.issue.priority),
+                            label: "No priority",
+                            disabled: true,
+                          },
+                        ]
+                      : []),
+                    ...PRIORITIES.map((_, value) => ({
+                      value: String(value),
+                      label: priorityLabel(value),
+                      icon: <PriorityMarker priority={value} />,
+                    })),
+                  ]}
+                  onChange={(option) => props.onProperty({ priority: Number(option.value) })}
+                />
+              </div>
+            </div>
+          )}
+          {!props.editDraft && isDeferred(props.card) && (
             <p className="explanation">
               {props.card.issue.raw.defer_until
                 ? `Deferred until ${formatDate(props.card.issue.raw.defer_until)}.`
@@ -466,7 +467,7 @@ export function IssueDetails(props: {
               Choose To do to resume it.
             </p>
           )}
-          {props.card.issue.blocked && (
+          {!props.editDraft && props.card.issue.blocked && (
             <p className="explanation warning">
               {waiting
                 ? "Resolve the blockers below to start this issue."
@@ -517,7 +518,7 @@ export function IssueDetails(props: {
               </section>
             </>
           )}
-          {(dependencies.length > 0 || adding) && (
+          {!props.editDraft && (dependencies.length > 0 || adding) && (
             <section className={`detail-section ${dependencies.length ? "" : "empty-dependencies"}`}>
               <div className="section-heading">
                 {!!dependencies.length && (
@@ -530,6 +531,7 @@ export function IssueDetails(props: {
                   variant="ghost"
                   size="lg"
                   disabled={props.busy}
+                  ref={dependencyButton}
                   onClick={() => {
                     setAdding((value) => !value)
                     setSearch("")
@@ -583,6 +585,15 @@ export function IssueDetails(props: {
                       autoFocus
                       value={search}
                       placeholder="Search title or issue ID"
+                      onKeyDown={(event) => {
+                        if (event.key !== "Escape" || event.nativeEvent.isComposing) return
+                        event.preventDefault()
+                        event.stopPropagation()
+                        if (search) return setSearch("")
+                        setAdding(false)
+                        const trigger = dependencies.length ? dependencyButton : moreButton
+                        trigger.current?.focus()
+                      }}
                       onChange={(event) => setSearch(event.target.value)}
                       disabled={props.busy}
                     />
@@ -619,7 +630,7 @@ export function IssueDetails(props: {
               )}
             </section>
           )}
-          {!!dependents.length && (
+          {!props.editDraft && !!dependents.length && (
             <section className="detail-section">
               <h3>
                 {props.card.column === "closed" ? "Required by" : "Blocks"}{" "}
@@ -640,7 +651,7 @@ export function IssueDetails(props: {
               </ul>
             </section>
           )}
-          {!!related.length && (
+          {!props.editDraft && !!related.length && (
             <section className="detail-section">
               <h3>Related work</h3>
               <ul className="dependency-list">
@@ -662,19 +673,19 @@ export function IssueDetails(props: {
               </ul>
             </section>
           )}
-          {!!props.card.issue.raw.acceptance_criteria && (
+          {!props.editDraft && !!props.card.issue.raw.acceptance_criteria && (
             <section className="detail-section">
               <h3>Acceptance criteria</h3>
               <RichText>{String(props.card.issue.raw.acceptance_criteria)}</RichText>
             </section>
           )}
-          {!!props.card.issue.raw.design && (
+          {!props.editDraft && !!props.card.issue.raw.design && (
             <section className="detail-section">
               <h3>Design</h3>
               <RichText>{String(props.card.issue.raw.design)}</RichText>
             </section>
           )}
-          {!!props.card.issue.raw.close_reason && (
+          {!props.editDraft && !!props.card.issue.raw.close_reason && (
             <section className="detail-section">
               <h3>Close reason</h3>
               <RichText>{String(props.card.issue.raw.close_reason)}</RichText>
@@ -693,7 +704,7 @@ export function IssueDetails(props: {
                 props.onAddNote()
               }}
               onKeyDown={(event) => {
-                if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+                if (!event.nativeEvent.isComposing && (event.metaKey || event.ctrlKey) && event.key === "Enter") {
                   event.preventDefault()
                   event.currentTarget.requestSubmit()
                 }

@@ -1,6 +1,6 @@
 {
   "name": "agent-board",
-  "version": "0.1.36",
+  "version": "0.1.37",
   "description": "A local Beads workspace for ChatGPT desktop.",
   "author": {
     "name": "Bernardo Ferrari"

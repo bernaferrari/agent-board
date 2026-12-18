@@ -86,7 +86,7 @@ const bridge = new AppBridge(
           displayMode: "inline",
           availableDisplayModes: ["inline"],
           platform: "desktop",
-          containerDimensions: { maxHeight: 640 },
+          containerDimensions: { maxHeight: Math.min(window.innerHeight, 640) },
         }
       : {
           theme: new URLSearchParams(location.search).get("theme") === "dark" ? "dark" : "light",

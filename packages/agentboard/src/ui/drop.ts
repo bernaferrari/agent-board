@@ -6,6 +6,7 @@ export type IssueDraft = {
   priority: number
   type: string
   labels?: string[]
+  pendingLabel?: string
 }
 
 export function draftFromText(text: string): IssueDraft {

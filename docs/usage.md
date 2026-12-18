@@ -18,6 +18,8 @@ All three views share the same Beads tracker. If someone changes an issue in the
 
 Choose **New issue** or press `N`. Type a title and press Enter to create a task. Use the pencil button to add a description, type, priority or labels before saving. **Preview** shows how the Markdown will look.
 
+Press Enter after each label to add another. Saving the issue includes the last label you typed, even if you haven’t pressed Enter.
+
 Drop a Markdown or text file onto the board to turn a brief into a draft. You can edit it before saving. If you close the editor, **Resume draft** brings it back during the same workspace session.
 
 In ChatGPT, **Plan in chat** asks for help with a draft before you create the issue. **Create & chat** saves the issue first.

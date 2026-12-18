@@ -74,7 +74,7 @@ export function IssueActivityPanel(props: {
   return (
     <section className="issue-activity" aria-label="Chat agent activity">
       <div className="activity-heading">
-        <p className="hint">Reported by the chat agent</p>
+        <p className="hint">Agent updates</p>
         <ActionButton
           variant="ghost"
           size="icon-lg"
@@ -101,7 +101,7 @@ export function IssueActivityPanel(props: {
         </div>
       )}
       {state.page && !state.page.events.length && !state.error && (
-        <p className="activity-empty hint">No chat updates yet. The agent can report progress and results here.</p>
+        <p className="activity-empty hint">No updates yet. Progress and results from your chat will appear here.</p>
       )}
       {!!state.page?.events.length && (
         <>

@@ -32,7 +32,15 @@
 .issue-delete-content .feedback {
   margin-top: 12px;
 }
+.issue-delete-buttons .confirm-delete {
+  color: var(--issue-red);
+  background: color-mix(in srgb, var(--issue-red) 10%, transparent);
+}
+.issue-delete-buttons .confirm-delete:hover {
+  background: color-mix(in srgb, var(--issue-red) 18%, transparent);
+}
 .issue-delete-buttons {
+  flex-wrap: wrap;
   display: flex;
   justify-content: flex-end;
   gap: 8px;

@@ -52,7 +52,7 @@ export function createServer(
   html: string,
   options: { workspace?: string; desktopState?: string; chooseFolder?: () => Promise<string | null> } = {},
 ) {
-  const server = new McpServer({ name: "agent-board", version: "0.1.36" })
+  const server = new McpServer({ name: "agent-board", version: "0.1.37" })
   const extensions = new OpenAIExtensions(server)
   registerIssueMentions(server, extensions, store)
   const projectChoices = async () => {

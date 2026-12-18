@@ -104,7 +104,7 @@ export function ProjectPicker(props: {
       <div className="section-heading">
         <div>
           <h1 id="projects-heading">{props.compact ? "Projects" : "AgentBoard"}</h1>
-          {!props.compact && <p>Choose a project to open its board.</p>}
+          {!props.compact && <p>Open a project board.</p>}
         </div>
         <ActionButton
           variant="ghost"
@@ -133,7 +133,7 @@ export function ProjectPicker(props: {
           id="project-search"
           ref={searchInput}
           type="search"
-          placeholder="Search by name or folder path"
+          placeholder="Search projects or paths"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           autoComplete="off"
@@ -379,7 +379,10 @@ export function ProjectPicker(props: {
               required
               aria-invalid={(manual && !!props.error) || undefined}
               aria-describedby={manual && props.error ? "folder-error" : undefined}
-              onChange={(event) => setDirectory(event.target.value)}
+              onChange={(event) => {
+                setDirectory(event.target.value)
+                if (props.error) props.onError("")
+              }}
               onDragOver={(event) => {
                 if (!pending) event.preventDefault()
               }}

@@ -23,6 +23,7 @@ import {
 import { app, call, connect, extensions, send, hostSelections, canAttachContext, updateIssueContext } from "./bridge"
 import { ActivityPage, activityLink } from "../activity"
 import { Graph } from "./graph"
+import { labelToAdd } from "./issue-labels"
 import { IssueComposer } from "./issue-composer"
 import { IssueDetails } from "./issue-details"
 import { DeleteIssueDialog } from "./issue-delete"
@@ -412,18 +413,20 @@ function Workspace() {
   const closeDraft = (keep: boolean) => {
     if (!draft || request.current.busy) return
     const original = allCards.find((item) => item.issue.id === draft.issueID)?.issue
-    const changed = original
-      ? draft.title !== original.title ||
-        draft.description !== (original.description ?? "") ||
-        draft.priority !== Number(original.priority ?? 2) ||
-        draft.type !== String(original.raw.issue_type ?? "task") ||
-        JSON.stringify(draft.labels ?? []) !==
-          JSON.stringify((original.labels ?? []).filter((label) => label !== REVIEW_LABEL))
-      : !!draft.title.trim() ||
-        !!draft.description.trim() ||
-        draft.priority !== 2 ||
-        draft.type !== "task" ||
-        !!draft.labels?.length
+    const changed =
+      !!draft.pendingLabel?.trim() ||
+      (original
+        ? draft.title !== original.title ||
+          draft.description !== (original.description ?? "") ||
+          draft.priority !== Number(original.priority ?? 2) ||
+          draft.type !== String(original.raw.issue_type ?? "task") ||
+          JSON.stringify(draft.labels ?? []) !==
+            JSON.stringify((original.labels ?? []).filter((label) => label !== REVIEW_LABEL))
+        : !!draft.title.trim() ||
+          !!draft.description.trim() ||
+          draft.priority !== 2 ||
+          draft.type !== "task" ||
+          !!draft.labels?.length)
     setSavedDrafts((values) => {
       const next = { ...values }
       if (keep && changed) next[draftKey(draft.issueID)] = draft
@@ -564,6 +567,8 @@ function Workspace() {
         controller.signal.throwIfAborted()
         if (project.tracker === "missing" || project.tracker === "unavailable") {
           setSetup(project)
+          if (setup && project.tracker === "unavailable")
+            setError("Still unavailable. Check the path or reconnect the drive.")
           return
         }
       }
@@ -578,6 +583,7 @@ function Workspace() {
       setSort(value.board?.layout?.cards.length ? "manual" : "priority")
       setChoosing(false)
       setShowProjects(false)
+      setSetup(undefined)
       setSelected(undefined)
     })
     if (projectLoad.current === controller) projectLoad.current = undefined
@@ -619,8 +625,10 @@ function Workspace() {
         ...(draft.priority !== original?.priority ? { priority: draft.priority } : {}),
         ...(draft.type !== original?.type && IssueType.safeParse(draft.type).success ? { type: draft.type } : {}),
       }
-      const added = draft.labels?.filter((label) => !original?.labels?.includes(label)) ?? []
-      const removed = original?.labels?.filter((label) => !draft.labels?.includes(label)) ?? []
+      const pending = labelToAdd(draft.pendingLabel ?? "")
+      const labels = [...new Set([...(draft.labels ?? []), ...(pending ? [pending] : [])])]
+      const added = labels.filter((label) => !original?.labels?.includes(label))
+      const removed = original?.labels?.filter((label) => !labels.includes(label)) ?? []
       if (original && !Object.keys(changed).length && !added.length && !removed.length) {
         setDraft(undefined)
         setSavedDrafts((values) =>
@@ -633,7 +641,7 @@ function Workspace() {
         ...changed,
         ...(original
           ? { issueID: draft.issueID, expected: original, addLabels: added, removeLabels: removed }
-          : { labels: draft.labels ?? [] }),
+          : { labels }),
       })
       accept(value)
       if (!draft.issueID && value.createdIssueID) setSelected(value.createdIssueID)
@@ -1290,7 +1298,13 @@ function Workspace() {
                 "cancelled"
               )
                 return
-              const hasDraft = !!draft.title.trim() || !!draft.description.trim() || !!draft.labels?.length
+              const hasDraft =
+                !!draft.title.trim() ||
+                !!draft.description.trim() ||
+                !!draft.labels?.length ||
+                !!draft.pendingLabel?.trim() ||
+                draft.type !== "task" ||
+                draft.priority !== 2
               setSavedDrafts((values) => {
                 const next = { ...values }
                 if (hasDraft) next[draftKey()] = draft
@@ -1311,9 +1325,7 @@ function Workspace() {
         <Modal
           title={setup.tracker === "unavailable" ? "Folder unavailable" : `Set up ${setup.name}`}
           subtitle={
-            setup.tracker === "unavailable"
-              ? "Reconnect the folder or choose another path"
-              : "Create an issue board for this local folder"
+            setup.tracker === "unavailable" ? "Check the folder path" : "Create an issue board for this local folder"
           }
           busy={!!busy}
           onClose={() => {
@@ -1324,17 +1336,8 @@ function Workspace() {
           notice={notice}
           footer={
             setup.tracker === "unavailable" ? (
-              <ActionButton
-                size="lg"
-                disabled={!!busy}
-                onClick={() =>
-                  void perform("Checking folder…", async () => {
-                    await refresh()
-                    setSetup(undefined)
-                  })
-                }
-              >
-                Refresh projects
+              <ActionButton size="lg" disabled={!!busy} onClick={() => void chooseProject(setup.directory)}>
+                {busy ? "Checking…" : "Try again"}
               </ActionButton>
             ) : (
               <>
@@ -1396,15 +1399,14 @@ function Workspace() {
             {setup.tracker === "unavailable" ? <Unlink aria-hidden="true" /> : <FolderPlus aria-hidden="true" />}
             <p>
               {setup.tracker === "unavailable"
-                ? "This folder cannot be reached. Reconnect its drive or check the path, then refresh your projects."
-                : "This folder does not have an issue board yet. Use the setup request to create a local tracker, then check for the board."}
+                ? "Reconnect the drive and try again, or close this dialog to choose another folder."
+                : "Send the setup request in chat, then check for the new board here."}
             </p>
             <code>{setup.directory}</code>
           </div>
           {setup.tracker !== "unavailable" && (
             <p className="hint">
-              The board stores tasks and prerequisites in your project folder using Beads. Setup starts only when you
-              send the request in chat.
+              Beads stores issues and dependencies in your project folder. Opening this dialog makes no changes.
             </p>
           )}
         </Modal>

@@ -47,6 +47,7 @@ export function DeleteIssueDialog(props: {
               Cancel
             </ActionButton>
             <ActionButton
+              className="confirm-delete"
               variant="destructive"
               size="lg"
               disabled={props.busy}

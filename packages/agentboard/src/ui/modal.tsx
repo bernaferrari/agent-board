@@ -48,7 +48,7 @@ function SheetTitle(props: { title: string }) {
 }
 
 export function Modal(props: {
-  sheet?: { open: boolean; onClosed: () => void }
+  sheet?: { section: string; open: boolean; onClosed: () => void }
   title: string
   subtitle?: string
   subtitleIcon?: ReactNode
@@ -59,7 +59,6 @@ export function Modal(props: {
   error?: string
   notice?: string
   className?: string
-  summary?: ReactNode
   headerActions?: ReactNode
   bodyHeader?: ReactNode
   restoreFocus?: () => boolean
@@ -85,7 +84,7 @@ export function Modal(props: {
     if (!sheet || !popup.current) return
     popup.current.scrollTop = 0
     popup.current.querySelector(".modal-body")?.scrollTo(0, 0)
-  }, [sheet, props.subtitle])
+  }, [sheet, props.subtitle, props.sheet?.section])
   const returnFocus = useRef(document.activeElement instanceof HTMLElement ? document.activeElement : null)
   useEffect(() => {
     if (!sheet || narrow) return
@@ -163,7 +162,6 @@ export function Modal(props: {
               </div>
             </header>
           )}
-          {props.summary && <div className="sheet-summary">{props.summary}</div>}
           {props.bodyHeader}
           <Feedback error={props.error} notice={props.notice} />
           <div className={`modal-body ${sheet ? "sheet-content" : ""}`}>{props.children}</div>

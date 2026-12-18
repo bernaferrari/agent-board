@@ -73,7 +73,7 @@
 }
 .modal.details-modal .sheet-summary {
   flex: none;
-  padding: 0 20px 12px;
+  padding: 0 0 16px;
   gap: 6px;
   border-bottom: 0;
 }
@@ -132,8 +132,47 @@
   }
 }
 
-/* Keep the whole sheet reachable when a pinned header and footer would crowd out its content. */
+.modal.details-modal.editing-issue .sheet-tabs,
+.editing-issue .sheet-actions {
+  display: none;
+}
+.modal.details-modal.editing-issue .sheet-header {
+  border-bottom: 1px solid var(--board-line);
+}
 @container issue-sheet (max-height: 540px) {
+  .modal.details-modal .sheet-header {
+    padding: 8px 16px;
+    gap: 4px;
+  }
+  .modal.details-modal > .sheet-tabs {
+    padding: 4px 8px;
+  }
+  .modal.details-modal .modal-footer {
+    padding: 8px 16px;
+  }
+  .modal.details-modal .modal-body {
+    padding-top: 12px;
+  }
+}
+@container issue-sheet (max-width: 350px) {
+  .modal.details-modal > .sheet-tabs {
+    gap: 0;
+    padding-inline: 6px;
+  }
+  .modal.details-modal .sheet-tabs button {
+    flex: 1 0 auto;
+    padding-inline: 6px;
+    font-size: 12px;
+  }
+}
+@media (pointer: coarse) {
+  .modal.details-modal .sheet-tabs button {
+    min-height: 44px;
+  }
+}
+
+/* Keep the whole sheet reachable when a pinned header and footer would crowd out its content. */
+@container issue-sheet (max-height: 350px) {
   .modal.details-modal .modal-body {
     flex: none;
     overflow: visible;
@@ -144,6 +183,6 @@
   overflow: visible;
 }
 .modal.details-modal .modal-body {
-  min-height: 140px;
+  min-height: 112px;
   overscroll-behavior: auto;
 }
