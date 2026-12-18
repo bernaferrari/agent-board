@@ -3,6 +3,7 @@ import type { DragEvent } from "react"
 import { ActionButton } from "../components/ui/button"
 import { TextInput } from "../components/ui/input"
 import {
+  X,
   ArrowLeft,
   ArrowRight,
   ChevronDown,
@@ -102,8 +103,8 @@ export function ProjectPicker(props: {
       )}
       <div className="section-heading">
         <div>
-          <h1 id="projects-heading">Projects</h1>
-          {!props.compact && <p>Open a local project to view its issues.</p>}
+          <h1 id="projects-heading">{props.compact ? "Projects" : "AgentBoard"}</h1>
+          {!props.compact && <p>Choose a project to open its board.</p>}
         </div>
         <ActionButton
           variant="ghost"
@@ -138,6 +139,7 @@ export function ProjectPicker(props: {
           autoComplete="off"
           autoFocus
           onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing) return
             if (event.key === "Escape" && query) {
               event.preventDefault()
               setQuery("")
@@ -151,6 +153,19 @@ export function ProjectPicker(props: {
             open(filtered[0])
           }}
         />
+        {query && (
+          <button
+            type="button"
+            aria-label="Clear search"
+            className="clear-search"
+            onClick={() => {
+              setQuery("")
+              searchInput.current?.focus()
+            }}
+          >
+            <X />
+          </button>
+        )}
       </div>
       {props.loading && (
         <div className="project-loading">
@@ -173,18 +188,6 @@ export function ProjectPicker(props: {
             onCheckedChange={setBoardsOnly}
             label={`With boards (${projects.filter((project) => project.tracker === "present").length})`}
           />
-          {query && (
-            <ActionButton
-              variant="ghost"
-              size="lg"
-              onClick={() => {
-                setQuery("")
-                searchInput.current?.focus()
-              }}
-            >
-              Clear search
-            </ActionButton>
-          )}
         </div>
       </div>
       <div

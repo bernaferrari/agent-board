@@ -10,6 +10,8 @@ Open **Filters** and choose **Ready to start** to hide work that’s blocked or 
 | List | Scan issues by status. Open a row to edit the issue while keeping the backlog in view. |
 | Graph | Choose **Connected issues** to hide isolated tasks. Select a node to highlight its neighbors. |
 
+On a touchscreen, swipe across the board to change lanes or scroll within a lane. Drag the dotted handle on a card or lane to move it. Release outside the board to cancel.
+
 All three views share the same Beads tracker. If someone changes an issue in the terminal, use **Board options → Refresh** or wait for the next automatic refresh.
 
 ## Create an issue
@@ -48,6 +50,8 @@ Choose **Mark done** to close an issue and keep its history. You can reopen it l
 | --- | --- |
 | New issue | N |
 | Search | / |
+| Open the only search result | Enter |
+| Next or previous issue with details open | J or K |
 | Save a draft or note | ⌘Enter or Ctrl+Enter |
 | Move a focused card | Alt+↑ or Alt+↓ |
 | Move a focused lane | Alt+← or Alt+→ |

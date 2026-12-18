@@ -27,8 +27,11 @@ bun test
 bun run build
 bun run validate
 bun script/smoke.ts
+bun script/check-ui.ts
 AGENTBOARD_PROJECT_DIRECTORY=/absolute/path/to/project bun run preview
 ```
+
+The browser check launches Chrome against an isolated temporary Beads project. It exercises both host layouts, search, keyboard navigation, quick entry, scrolling, cancelled drops and long issue titles. Set `AGENTBOARD_BROWSER=chromium` to use Playwright’s installed Chromium instead.
 
 The preview uses the official MCP Apps `AppBridge` with the real MCP server and Beads. It runs only on loopback, is a development test host, and is excluded from the plugin archive. `bun run dev` exposes the UI build for development, but the UI needs an MCP Apps host to connect.
 

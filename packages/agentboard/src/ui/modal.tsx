@@ -1,5 +1,5 @@
 import "./sheet-layout.css"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import type { ReactNode } from "react"
 import { Dialog } from "@base-ui/react/dialog"
 import { ActionButton } from "../components/ui/button"
@@ -17,6 +17,33 @@ export function Feedback(props: { error?: string; notice?: string; onDismiss?: (
         </ActionButton>
       )}
     </div>
+  )
+}
+
+function SheetTitle(props: { title: string }) {
+  const heading = useRef<HTMLHeadingElement>(null)
+  const [expanded, setExpanded] = useState(false)
+  const [overflow, setOverflow] = useState(false)
+  useLayoutEffect(() => {
+    const element = heading.current
+    if (!element || expanded) return
+    const measure = () => setOverflow(element.scrollHeight > element.clientHeight + 1)
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    measure()
+    return () => observer.disconnect()
+  }, [expanded, props.title])
+  return (
+    <>
+      <Dialog.Title ref={heading} className={expanded ? "expanded" : undefined}>
+        {props.title}
+      </Dialog.Title>
+      {overflow && (
+        <button className="title-toggle" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+          {expanded ? "Show less" : "Show full title"}
+        </button>
+      )}
+    </>
   )
 }
 
@@ -53,6 +80,12 @@ export function Modal(props: {
     media.addEventListener("change", change)
     return () => media.removeEventListener("change", change)
   }, [])
+  const popup = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (!sheet || !popup.current) return
+    popup.current.scrollTop = 0
+    popup.current.querySelector(".modal-body")?.scrollTo(0, 0)
+  }, [sheet, props.subtitle])
   const returnFocus = useRef(document.activeElement instanceof HTMLElement ? document.activeElement : null)
   useEffect(() => {
     if (!sheet || narrow) return
@@ -77,6 +110,7 @@ export function Modal(props: {
       <Dialog.Portal>
         {(!sheet || narrow) && <Dialog.Backdrop className={`modal-overlay ${sheet ? "sheet-overlay" : ""}`} />}
         <Dialog.Popup
+          ref={popup}
           className={`modal ${props.className ?? ""}`}
           inert={sheet && !props.sheet?.open}
           initialFocus={sheet && !narrow ? false : undefined}
@@ -108,7 +142,7 @@ export function Modal(props: {
                   />
                 </div>
               </div>
-              <Dialog.Title>{props.title}</Dialog.Title>
+              <SheetTitle key={props.subtitle} title={props.title} />
             </header>
           ) : (
             <header className="modal-header">

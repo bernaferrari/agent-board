@@ -265,7 +265,7 @@ export function IssueDetails(props: {
                             if (props.previous) props.onSelect(props.previous)
                           }}
                         >
-                          <ChevronLeftIcon /> Previous issue
+                          <ChevronLeftIcon /> Previous issue <kbd>K</kbd>
                         </ActionButton>
                         <ActionButton
                           variant="ghost"
@@ -276,7 +276,7 @@ export function IssueDetails(props: {
                             if (props.next) props.onSelect(props.next)
                           }}
                         >
-                          <ChevronRightIcon /> Next issue
+                          <ChevronRightIcon /> Next issue <kbd>J</kbd>
                         </ActionButton>
                       </div>
                     )}

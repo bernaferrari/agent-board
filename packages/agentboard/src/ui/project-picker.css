@@ -1,3 +1,39 @@
+.project-picker:not(.project-picker-compact) .section-heading {
+  align-items: center;
+  gap: 12px;
+}
+.project-picker:not(.project-picker-compact) .section-heading::before {
+  content: "";
+  flex: 0 0 44px;
+  height: 44px;
+  background: url("../../../../plugins/agent-board/assets/icon.svg") center / contain no-repeat;
+}
+.project-picker .section-heading > div {
+  flex: 1;
+}
+.project-picker .section-heading p {
+  margin-top: 2px;
+  font-size: 14px;
+}
+.project-picker .input-group > input {
+  padding-right: 44px;
+}
+.project-picker .input-group .clear-search {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  transform: translateY(-50%);
+}
+.project-picker .empty-state {
+  padding: 24px 12px;
+  gap: 6px;
+}
+.project-picker:not(.project-picker-compact) {
+  overflow-y: auto;
+}
+.project-picker:not(.project-picker-compact) .project-choices {
+  min-height: 104px;
+}
 .project-picker .project-folder-drop {
   display: flex;
   align-items: center;

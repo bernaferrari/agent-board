@@ -1,5 +1,5 @@
 import { ActionButton } from "../components/ui/button"
-import { Fragment, useEffect, useMemo, useRef } from "react"
+import { Fragment, memo, useEffect, useMemo, useRef } from "react"
 import { createPortal } from "react-dom"
 import { usePointerBoardDrag } from "./board-pointer-drag"
 import "./board-dnd.css"
@@ -7,7 +7,16 @@ import "./board-spacing.css"
 import "./list-parity.css"
 import { REVIEW_LABEL } from "../types"
 import type { CSSProperties, RefObject } from "react"
-import { CircleCheck, CircleDashed, CircleDot, Clock, Eye, LockKeyholeIcon, MessageSquare } from "lucide-react"
+import {
+  CircleCheck,
+  CircleDashed,
+  CircleDot,
+  Clock,
+  Eye,
+  GripVertical,
+  LockKeyholeIcon,
+  MessageSquare,
+} from "lucide-react"
 import { moveBefore } from "./board-order"
 import { Picker } from "./controls"
 import { IssueBadges } from "./issue-badges"
@@ -39,7 +48,6 @@ export function Kanban(props: {
   onDrag: (id?: string) => void
   onSelect: (id: string) => void
   onChat?: (id: string) => void
-  onCreate: () => void
   onMove: (id: string, status: string, before?: string) => void
   onColumns: (columns: BoardLayout["columns"]) => void
   limits: Record<GroupID, number>
@@ -47,14 +55,23 @@ export function Kanban(props: {
   dropColumn?: string
   onDropColumn: (value?: string) => void
 }) {
-  const groups = orderedBoardGroups(props.allCards, props.layout?.columns).map((group) => {
-    const ids = new Set(group.cards.map((card) => card.issue.id))
-    return { ...group, cards: props.cards.filter((card) => ids.has(card.issue.id)) }
-  })
+  const groups = useMemo(
+    () =>
+      orderedBoardGroups(props.allCards, props.layout?.columns).map((group) => {
+        const ids = new Set(group.cards.map((card) => card.issue.id))
+        return { ...group, cards: props.cards.filter((card) => ids.has(card.issue.id)) }
+      }),
+    [props.allCards, props.cards, props.layout?.columns],
+  )
   const visibleLimits = new Map(
     groups.map((group) => [group.id, selectedCardLimit(group.cards, props.limits[group.id], props.selectedID)]),
   )
   const selectedGroup = groups.find((group) => group.cards.some((card) => card.issue.id === props.selectedID))?.id
+  const revealID = selectedGroup
+    ? props.selectedID
+    : props.filtered
+      ? groups.find((group) => group.cards.length)?.cards[0].issue.id
+      : undefined
   const blockers = useMemo(
     () => activeBlockerCounts(props.allCards, props.dependencies),
     [props.allCards, props.dependencies],
@@ -64,18 +81,30 @@ export function Kanban(props: {
   dragging.current = !!drag.preview
   useEffect(() => {
     const element = props.viewport.current
-    if (!element || !props.selectedID || !selectedGroup) return
+    if (!element || !revealID) return
     const reveal = () => {
       if (dragging.current) return
-      const row = element.querySelector<HTMLElement>(`[data-issue-id="${CSS.escape(props.selectedID!)}"]`)
+      const row = element.querySelector<HTMLElement>(`[data-issue-id="${CSS.escape(revealID)}"]`)
       const lane = row?.closest<HTMLElement>(".column-cards")
       if (row && lane) revealIssue(row, lane, "instant", element)
     }
     const observer = new ResizeObserver(reveal)
     observer.observe(element)
+    // A touch fling can outlast a search update. Let the next deliberate gesture win.
+    const pending = new AbortController()
+    if (props.filtered && !selectedGroup && document.activeElement?.id === "issue-search") {
+      const options = { once: true, signal: pending.signal }
+      element.addEventListener("scrollend", reveal, options)
+      element.addEventListener("pointerdown", () => pending.abort(), options)
+      element.addEventListener("wheel", () => pending.abort(), { ...options, passive: true })
+      element.addEventListener("keydown", () => pending.abort(), options)
+    }
     reveal()
-    return () => observer.disconnect()
-  }, [props.selectedID, selectedGroup, props.viewport])
+    return () => {
+      pending.abort()
+      observer.disconnect()
+    }
+  }, [revealID, selectedGroup, props.viewport, props.filtered])
   const cardPlaceholder =
     drag.preview?.kind === "card" && drag.preview.card ? (
       <div className="board-drop-placeholder" style={{ height: drag.preview.rect.height }} aria-hidden="true">
@@ -135,6 +164,9 @@ export function Kanban(props: {
                   }}
                 >
                   <LaneHeading id={group.id} title={group.title} count={group.cards.length} />
+                  <span className="drag-grip" aria-hidden="true">
+                    <GripVertical />
+                  </span>
                 </button>
               </h2>
               <div className="column-cards">
@@ -148,7 +180,7 @@ export function Kanban(props: {
                       <button
                         className="card-open"
                         disabled={props.busy}
-                        aria-label={`Open issue: ${card.issue.title}`}
+                        aria-label={`Open issue: ${card.issue.title}, ${card.issue.id}${blockers.get(card.issue.id) ? ", blocked by " + blockers.get(card.issue.id) : ""}`}
                         title={card.issue.title}
                         onPointerDown={(event) => drag.begin(event, "card", card.issue.id)}
                         onClick={(event) => {
@@ -164,6 +196,9 @@ export function Kanban(props: {
                             props.onMove(card.issue.id, group.id, group.cards[index + 2]?.issue.id)
                         }}
                       >
+                        <span className="drag-grip" aria-hidden="true">
+                          <GripVertical />
+                        </span>
                         <CardContent
                           card={card}
                           previews={props.previews}
@@ -198,7 +233,9 @@ export function Kanban(props: {
                     size="lg"
                     onClick={() => props.onMore(group.id, visibleLimits.get(group.id)!)}
                   >
-                    Show 50 more · {group.cards.length - visibleLimits.get(group.id)!} remaining
+                    Show {Math.min(50, group.cards.length - visibleLimits.get(group.id)!)} more
+                    {group.cards.length - visibleLimits.get(group.id)! > 50 &&
+                      ` · ${group.cards.length - visibleLimits.get(group.id)!} remaining`}
                   </ActionButton>
                 )}
                 {!group.cards.length && drag.placement?.column !== group.id && (
@@ -213,14 +250,6 @@ export function Kanban(props: {
                           ? "Nothing to review"
                           : "No issues"}
                   </p>
-                )}
-                {!props.allCards.length && group.id === "open" && (
-                  <div className="first-issue">
-                    <p>Add a title below or drop a text brief.</p>
-                    <ActionButton variant="outline" size="lg" onClick={props.onCreate}>
-                      Create first issue
-                    </ActionButton>
-                  </div>
                 )}
               </div>
             </section>
@@ -243,7 +272,12 @@ export function Kanban(props: {
             {drag.preview.kind === "card" && drag.preview.card ? (
               <article className="issue-card">
                 <div className="card-open">
-                  <CardContent card={drag.preview.card} previews={props.previews} hasChat={!!props.onChat} />
+                  <CardContent
+                    card={drag.preview.card}
+                    previews={props.previews}
+                    hasChat={!!props.onChat}
+                    blockerCount={blockers.get(drag.preview.card.issue.id)}
+                  />
                 </div>
               </article>
             ) : (
@@ -263,7 +297,12 @@ export function Kanban(props: {
                     .map((card) => (
                       <article className="issue-card" key={card.issue.id}>
                         <div className="card-open">
-                          <CardContent card={card} previews={props.previews} hasChat={!!props.onChat} />
+                          <CardContent
+                            card={card}
+                            previews={props.previews}
+                            hasChat={!!props.onChat}
+                            blockerCount={blockers.get(card.issue.id)}
+                          />
                         </div>
                       </article>
                     ))}
@@ -296,7 +335,12 @@ const laneIcons = new Map([
   ["deferred", Clock],
 ])
 
-function CardContent(props: { card: AgentBoardCard; previews: boolean; hasChat?: boolean; blockerCount?: number }) {
+const CardContent = memo(function CardContent(props: {
+  card: AgentBoardCard
+  previews: boolean
+  hasChat?: boolean
+  blockerCount?: number
+}) {
   const preview = props.previews && descriptionPreview(props.card.issue.description)
   return (
     <>
@@ -325,7 +369,12 @@ function CardContent(props: { card: AgentBoardCard; previews: boolean; hasChat?:
       </span>
     </>
   )
-}
+})
+
+const ListPreview = memo(function ListPreview(props: { description: string }) {
+  const preview = descriptionPreview(props.description)
+  return preview ? <small>{preview}</small> : null
+})
 
 export function IssueList(props: {
   cards: AgentBoardCard[]
@@ -429,7 +478,7 @@ export function IssueList(props: {
                                 </span>
                               )}
                             </span>
-                            {card.issue.description && <small>{descriptionPreview(card.issue.description)}</small>}
+                            {card.issue.description && <ListPreview description={card.issue.description} />}
                           </span>
                         </span>
                         <IssueBadges issue={card.issue} density="compact" />
@@ -474,7 +523,8 @@ export function IssueList(props: {
         ))}
       {props.cards.length > limit && (
         <ActionButton className="show-more" variant="ghost" size="lg" onClick={() => props.onMore(limit)}>
-          Show 100 more · {props.cards.length - limit} remaining
+          Show {Math.min(100, props.cards.length - limit)} more
+          {props.cards.length - limit > 100 && ` · ${props.cards.length - limit} remaining`}
         </ActionButton>
       )}
     </div>
@@ -499,11 +549,10 @@ function revealIssue(row: HTMLElement, vertical: HTMLElement, behavior: ScrollBe
   if (offset) vertical.scrollBy({ top: offset, behavior })
   if (!horizontal) return
   const viewport = horizontal.getBoundingClientRect()
+  const column = vertical.parentElement?.getBoundingClientRect() ?? rect
   const left =
-    rect.left < viewport.left
-      ? rect.left - viewport.left
-      : rect.right > viewport.right
-        ? rect.right - viewport.right
-        : 0
+    column.left < viewport.left || column.right > viewport.right
+      ? column.left - viewport.left - Math.max(0, (viewport.width - column.width) / 2)
+      : 0
   if (left) horizontal.scrollBy({ left, behavior })
 }

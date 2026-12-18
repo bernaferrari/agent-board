@@ -1,16 +1,16 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { Popover } from "@base-ui/react/popover"
 import { HostPopoverPositioner } from "./host-layout"
-import { IssueBadges } from "./issue-badges"
+import { PriorityMarker } from "./issue-badges"
 import { CheckField, Picker } from "./controls"
 import { ActionButton } from "../components/ui/button"
-import { Expand, Ellipsis, LayoutGrid, MessageSquare, Minus, Plus } from "lucide-react"
+import { Expand, Ellipsis, LayoutGrid, LockKeyhole, MessageSquare, Minus, Plus } from "lucide-react"
 import type { AgentBoardBoard, AgentBoardCard, Position } from "../types"
 import { buildAgentBoardGraph, graphDragUpdate, graphScopeCards, graphScopeNodes } from "./graph-state"
 import { allCards } from "./board-state"
-import { isDeferred, statusLabel } from "./presentation"
+import { isDeferred, priorityLabel, statusLabel } from "./presentation"
 import { graphFitViewport, graphRevealOffset, graphZoomViewport, minimapNavigation } from "./graph-navigation"
-import { graphEdgeRoute } from "./graph-routing"
+import { graphEdgeRoute, GRAPH_NODE_HEIGHT } from "./graph-routing"
 import { app, hostInsets } from "./bridge"
 import "./graph-polish.css"
 
@@ -293,11 +293,11 @@ export function Graph(props: {
       .flatMap((edge) => [edge.sourceIssueID, edge.targetIssueID]),
   ])
   const focused = !!activeID && byID.has(activeID)
-  const routeCache = useRef(new Map<string, { input: string; endpoints: string; path: string }>())
+  const routeCache = useRef(new Map<string, { input: string; endpoints: string; path: string; arrow: string }>())
   const routedEdges = useMemo(() => {
     const pairs = new Map<string, number>()
     const signature = graph.nodes.map((node) => `${node.id}:${node.x}:${node.y}`).join("|")
-    const nextCache = new Map<string, { input: string; endpoints: string; path: string }>()
+    const nextCache = new Map<string, { input: string; endpoints: string; path: string; arrow: string }>()
     const routes = graph.edges.flatMap((edge) => {
       const source = graph.nodes.find((node) => node.id === edge.sourceIssueID)
       const target = graph.nodes.find((node) => node.id === edge.targetIssueID)
@@ -316,9 +316,9 @@ export function Graph(props: {
       const route =
         cached && (cached.input === input || heldWhileDragging)
           ? cached
-          : { input, endpoints, path: graphEdgeRoute(source, target, graph.nodes, offset).path }
+          : { input, endpoints, ...graphEdgeRoute(source, target, graph.nodes, offset) }
       nextCache.set(edge.id, route)
-      return [{ ...edge, path: route.path }]
+      return [{ ...edge, path: route.path, arrow: route.arrow }]
     })
     routeCache.current = nextCache
     return routes
@@ -564,19 +564,15 @@ export function Graph(props: {
               }}
             >
               <svg className="graph-edges" width={graph.width} height={graph.height} aria-hidden="true">
-                <defs>
-                  <marker id="dependency-arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
-                    <path d="M0,0 L0,6 L6,3 z" fill="context-stroke" />
-                  </marker>
-                </defs>
                 {paintedEdges.map((edge) => {
                   return (
-                    <path
+                    <g
                       key={edge.id}
-                      d={edge.path}
-                      markerEnd="url(#dependency-arrow)"
                       className={`${edge.type === "parent-child" ? "edge-parent" : edge.type !== "blocks" ? "edge-related" : ""} ${edge.critical ? "edge-critical" : ""} ${edge.sourceIssueID === activeID || edge.targetIssueID === activeID ? "edge-active" : ""} ${focused && edge.sourceIssueID !== activeID && edge.targetIssueID !== activeID ? "graph-dim" : ""}`}
-                    />
+                    >
+                      <path d={edge.path} />
+                      <path d={edge.arrow} className="edge-head" />
+                    </g>
                   )
                 })}
               </svg>
@@ -585,7 +581,7 @@ export function Graph(props: {
                   key={node.id}
                   data-issue-id={node.id}
                   className="graph-node-group"
-                  style={{ left: node.x, top: node.y }}
+                  style={{ left: node.x, top: node.y, height: GRAPH_NODE_HEIGHT }}
                   onPointerEnter={(event) => {
                     if (
                       event.pointerType === "touch" ||
@@ -610,8 +606,8 @@ export function Graph(props: {
                   <button
                     className={`graph-node ${!matches.has(node.id) ? "is-context" : ""} ${focused && !related.has(node.id) ? "graph-dim" : ""} ${node.id === props.selectedID ? "is-selected" : ""} ${node.id === activeID ? "is-focused" : ""} ${props.onChat && node.card.column !== "closed" ? "has-chat" : ""}`}
                     disabled={props.busy}
-                    aria-label={`${node.card.issue.title}, ${statusLabel(node.card)}${!matches.has(node.id) ? ", related issue" : ""}`}
-                    title="Open issue. Drag to arrange, or use Shift + arrow keys."
+                    aria-label={`${node.card.issue.title}, ${node.id}, ${statusLabel(node.card)}${!matches.has(node.id) ? ", related issue" : ""}`}
+                    title={`${node.card.issue.title} · ${node.id}\nDrag to arrange, or use Shift + arrow keys.`}
                     onFocus={(event) => {
                       if (viewport.current && !drag.current && event.currentTarget.matches(":focus-visible"))
                         revealGraphNode(viewport.current, event.currentTarget, true)
@@ -728,26 +724,30 @@ export function Graph(props: {
                   >
                     <div className="graph-node-meta">
                       <span
-                        className={`status-dot ${node.card.column === "open" && node.card.issue.blocked ? "blocked" : node.card.column}`}
-                      />
-                      {statusLabel(node.card)}
-                      <IssueBadges issue={node.card.issue} density="compact" />
+                        className={`graph-status ${isDeferred(node.card) ? "deferred" : node.card.column === "open" && node.card.issue.blocked ? "blocked" : node.card.column}`}
+                      >
+                        {statusLabel(node.card)}
+                      </span>
+                      {priorityLabel(node.card.issue.priority) !== "Unspecified" && (
+                        <PriorityMarker priority={Number(node.card.issue.priority)} />
+                      )}
                     </div>
                     <strong>{node.card.issue.title}</strong>
                     <span className="graph-node-footer">
-                      {!matches.has(node.id) && <span>Related · </span>}
+                      {!matches.has(node.id) && <span>Related</span>}
                       <span className="issue-id">{node.card.issue.id}</span>
-                      <span>
-                        {node.card.column === "closed"
-                          ? ""
-                          : node.card.issue.blocked
-                            ? node.blockedBy
-                              ? `Blocked by ${node.blockedBy}`
-                              : "Blocked"
-                            : node.unblocks
-                              ? `Blocks ${node.unblocks}`
-                              : ""}
-                      </span>
+                      {node.card.column !== "closed" &&
+                        (node.card.issue.blocked ? (
+                          <span
+                            className="graph-blockers"
+                            aria-label={node.blockedBy ? `Blocked by ${node.blockedBy}` : "Blocked"}
+                          >
+                            <LockKeyhole aria-hidden="true" />
+                            {node.blockedBy || null}
+                          </span>
+                        ) : (
+                          node.unblocks > 0 && <span>Blocks {node.unblocks}</span>
+                        ))}
                     </span>
                   </button>
                   {props.onChat && node.card.column !== "closed" && (
@@ -799,7 +799,10 @@ export function Graph(props: {
             const x = canvasPadding.x + node.x * zoom - viewportState.x
             const y = canvasPadding.y + node.y * zoom - viewportState.y
             return (
-              x < -1 || y < -1 || x + 276 * zoom > viewportState.width + 1 || y + 144 * zoom > viewportState.height + 1
+              x < -1 ||
+              y < -1 ||
+              x + 276 * zoom > viewportState.width + 1 ||
+              y + GRAPH_NODE_HEIGHT * zoom > viewportState.height + 1
             )
           })) && (
           <button
@@ -899,9 +902,9 @@ export function Graph(props: {
                   <line
                     key={edge.id}
                     x1={source.x + 138}
-                    y1={source.y + 72}
+                    y1={source.y + GRAPH_NODE_HEIGHT / 2}
                     x2={target.x + 138}
-                    y2={target.y + 72}
+                    y2={target.y + GRAPH_NODE_HEIGHT / 2}
                     vectorEffect="non-scaling-stroke"
                     className={`${edge.critical ? "edge-critical" : ""} ${edge.sourceIssueID === activeID || edge.targetIssueID === activeID ? "edge-active" : ""} ${focused && edge.sourceIssueID !== activeID && edge.targetIssueID !== activeID ? "graph-dim" : ""}`}
                   />
@@ -913,7 +916,7 @@ export function Graph(props: {
                   x={node.x}
                   y={node.y}
                   width={276}
-                  height={144}
+                  height={GRAPH_NODE_HEIGHT}
                   rx={12}
                   strokeWidth={1.5}
                   vectorEffect="non-scaling-stroke"

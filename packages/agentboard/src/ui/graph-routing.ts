@@ -1,3 +1,5 @@
+export const GRAPH_NODE_HEIGHT = 124
+
 type Point = { x: number; y: number }
 type Node = Point & { id: string }
 
@@ -9,18 +11,18 @@ export function graphEdgeRoute(source: Node, target: Node, nodes: Node[], offset
     left: node.x - 8,
     right: node.x + 284,
     top: node.y - 8,
-    bottom: node.y + 152,
+    bottom: node.y + GRAPH_NODE_HEIGHT + 8,
   }))
   const ports = (node: Node, side: "left" | "right" | "top" | "bottom") => {
     const shift = Math.min(40, offset * 8)
     const point =
       side === "left"
-        ? { x: node.x - 12, y: node.y + 72 + shift }
+        ? { x: node.x - 12, y: node.y + GRAPH_NODE_HEIGHT / 2 + shift }
         : side === "right"
-          ? { x: node.x + 288, y: node.y + 72 + shift }
+          ? { x: node.x + 288, y: node.y + GRAPH_NODE_HEIGHT / 2 + shift }
           : side === "top"
             ? { x: node.x + 138 + shift, y: node.y - 12 }
-            : { x: node.x + 138 + shift, y: node.y + 156 }
+            : { x: node.x + 138 + shift, y: node.y + GRAPH_NODE_HEIGHT + 12 }
     return {
       point,
       lead: {
@@ -78,7 +80,7 @@ export function graphEdgeRoute(source: Node, target: Node, nodes: Node[], offset
     end.lead,
     end.point,
   ].filter((point, index, points) => !index || point.x !== points[index - 1].x || point.y !== points[index - 1].y)
-  if (!score(direct).collisions) return { points: direct, path: roundedGraphPath(direct), collisions: 0 }
+  if (!score(direct).collisions) return { points: direct, ...graphConnector(direct), collisions: 0 }
   const candidates = pairs
     .flatMap(([from, to]) => {
       const start = ports(source, from)
@@ -119,17 +121,31 @@ export function graphEdgeRoute(source: Node, target: Node, nodes: Node[], offset
         ? item
         : best,
     )
-  return { points: best.points, path: roundedGraphPath(best.points), collisions: best.score.collisions }
+  return { points: best.points, ...graphConnector(best.points), collisions: best.score.collisions }
 }
 
-function roundedGraphPath(points: Point[]) {
-  return points.slice(1).reduce((path, point, index) => {
+function graphConnector(route: Point[]) {
+  // Keep the rounded cap inside the head, even at the widest hover stroke.
+  const tip = route[route.length - 1]
+  const lead = route[route.length - 2]
+  const dx = Math.sign(tip.x - lead.x)
+  const dy = Math.sign(tip.y - lead.y)
+  const base = { x: tip.x - dx * 12, y: tip.y - dy * 12 }
+  const arrow = `M ${base.x - dy * 6} ${base.y + dx * 6} L ${tip.x} ${tip.y} L ${base.x + dy * 6} ${base.y - dx * 6} M ${base.x} ${base.y} L ${tip.x - dx * 2} ${tip.y - dy * 2}`
+  // Collinear port leads are routing constraints, not corners.
+  const points = [...route.slice(0, -1), base].filter((point, i, all) => {
+    const prev = all[i - 1]
+    const next = all[i + 1]
+    return !prev || !next || (point.x - prev.x) * (next.x - point.x) + (point.y - prev.y) * (next.y - point.y) <= 0
+  })
+  const path = points.slice(1).reduce((path, point, index) => {
     const previous = points[index]
     const next = points[index + 2]
     if (!next) return `${path} L ${point.x} ${point.y}`
     const before = Math.hypot(point.x - previous.x, point.y - previous.y)
     const after = Math.hypot(next.x - point.x, next.y - point.y)
-    const radius = Math.min(12, before / 2, after / 2)
+    const radius = Math.min(24, before / 2, after / 2)
     return `${path} L ${point.x - ((point.x - previous.x) / before) * radius} ${point.y - ((point.y - previous.y) / before) * radius} Q ${point.x} ${point.y} ${point.x + ((next.x - point.x) / after) * radius} ${point.y + ((next.y - point.y) / after) * radius}`
   }, `M ${points[0].x} ${points[0].y}`)
+  return { path, arrow }
 }

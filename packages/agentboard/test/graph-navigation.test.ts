@@ -10,7 +10,7 @@ test("Fit centers occupied nodes independently of their distance from the canvas
   expect(pinned.left - nearby.left).toBeCloseTo(5000 * pinned.zoom)
   expect(pinned.top - nearby.top).toBeCloseTo(4000 * pinned.zoom)
   expect((5112 + 138) * pinned.zoom + pinned.padding.x - pinned.left).toBe(500)
-  expect((4112 + 72) * pinned.zoom + pinned.padding.y - pinned.top).toBe(300)
+  expect((4112 + 62) * pinned.zoom + pinned.padding.y - pinned.top).toBe(300)
   const narrow = graphFitViewport({ nodes: [{ x: 5112, y: 4112 }], viewport: { width: 320, height: 400 } })!
   expect(narrow.zoom).toBeCloseTo(224 / 276)
   expect((5112 + 138) * narrow.zoom + narrow.padding.x - narrow.left).toBe(160)
@@ -28,10 +28,10 @@ test("Fit chooses the larger composer-free region and centers every node inside 
     viewport,
     exclusion,
   })!
-  expect(tall.zoom).toBeCloseTo(504 / 1144)
+  expect(tall.zoom).toBeCloseTo(504 / 1124)
   expect(138 * tall.zoom + tall.padding.x - tall.left).toBeCloseTo(280)
-  expect(572 * tall.zoom + tall.padding.y - tall.top).toBeCloseTo(300)
-  expect(1144 * tall.zoom + tall.padding.y - tall.top).toBeCloseTo(552)
+  expect(562 * tall.zoom + tall.padding.y - tall.top).toBeCloseTo(300)
+  expect(1124 * tall.zoom + tall.padding.y - tall.top).toBeCloseTo(552)
   const wide = graphFitViewport({
     nodes: [
       { x: 0, y: 0 },
@@ -42,8 +42,8 @@ test("Fit chooses the larger composer-free region and centers every node inside 
   })!
   expect(wide.zoom).toBeCloseTo(904 / 1276)
   expect(638 * wide.zoom + wide.padding.x - wide.left).toBeCloseTo(500)
-  expect(72 * wide.zoom + wide.padding.y - wide.top).toBeCloseTo(236)
-  expect(144 * wide.zoom + wide.padding.y - wide.top).toBeLessThan(472)
+  expect(62 * wide.zoom + wide.padding.y - wide.top).toBeCloseTo(236)
+  expect(124 * wide.zoom + wide.padding.y - wide.top).toBeLessThan(472)
   // A sheet that already covers the composer leaves only a tiny intersection.
   const sheet = graphFitViewport({
     nodes: [
@@ -75,9 +75,9 @@ test("Fit clears both corner overlays using the middle for tall graphs and the t
   const tall = graphFitViewport({ nodes: tallNodes, viewport, exclusions })!
   const wide = graphFitViewport({ nodes: wideNodes, viewport, exclusions })!
   expect(138 * tall.zoom + tall.padding.x - tall.left).toBeCloseTo(390)
-  expect(572 * tall.zoom + tall.padding.y - tall.top).toBeCloseTo(300)
+  expect(562 * tall.zoom + tall.padding.y - tall.top).toBeCloseTo(300)
   expect(638 * wide.zoom + wide.padding.x - wide.left).toBeCloseTo(500)
-  expect(72 * wide.zoom + wide.padding.y - wide.top).toBeCloseTo(200)
+  expect(62 * wide.zoom + wide.padding.y - wide.top).toBeCloseTo(200)
   for (const [nodes, fit] of [
     [tallNodes, tall],
     [wideNodes, wide],
@@ -90,7 +90,7 @@ test("Fit clears both corner overlays using the middle for tall graphs and the t
           x < rect.x + rect.width &&
             x + 276 * fit.zoom > rect.x &&
             y < rect.y + rect.height &&
-            y + 144 * fit.zoom > rect.y,
+            y + 124 * fit.zoom > rect.y,
         ).toBe(false)
       }
     }

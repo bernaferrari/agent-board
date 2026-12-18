@@ -7,7 +7,19 @@ import { ActionButton } from "../components/ui/button"
 import { TextInput } from "../components/ui/input"
 import { ViewSwitch } from "./controls"
 import { Picker } from "./controls"
-import { ChevronDown, Copy, FolderPlus, Unlink, Search, Plus, ExternalLink, Pencil, X } from "lucide-react"
+import {
+  ChevronDown,
+  Copy,
+  FolderPlus,
+  Unlink,
+  Search,
+  SearchX,
+  Columns3,
+  Plus,
+  ExternalLink,
+  Pencil,
+  X,
+} from "lucide-react"
 import { app, call, connect, extensions, send, hostSelections, canAttachContext, updateIssueContext } from "./bridge"
 import { ActivityPage, activityLink } from "../activity"
 import { Graph } from "./graph"
@@ -17,7 +29,15 @@ import { DeleteIssueDialog } from "./issue-delete"
 import { Kanban, IssueList } from "./board-views"
 import { ProjectPicker } from "./project-picker"
 import { Feedback, Modal } from "./modal"
-import { epicMembers, filterCards, selectedCardLimit, TITLES, isDeferred, extraStatus } from "./presentation"
+import {
+  epicMembers,
+  filterCards,
+  orderedBoardGroups,
+  selectedCardLimit,
+  TITLES,
+  isDeferred,
+  extraStatus,
+} from "./presentation"
 import { IssueFilters, IssueFilterChips } from "./issue-filters"
 import type { IssueFilterValues } from "./issue-filters"
 import { BoardOptions } from "./board-options"
@@ -103,6 +123,14 @@ function Workspace() {
     const order = new Map((board?.layout?.cards ?? []).map((id, index) => [id, index]))
     return result.sort((a, b) => (order.get(a.issue.id) ?? order.size) - (order.get(b.issue.id) ?? order.size))
   }, [allCards, query, type, sort, members, workflow, board?.layout])
+  const browse = useMemo(
+    () =>
+      view === "graph" ? cards : orderedBoardGroups(cards, board?.layout?.columns).flatMap((group) => group.cards),
+    [cards, board?.layout?.columns, view],
+  )
+  const position = selected ? browse.findIndex((item) => item.issue.id === selected) : -1
+  const previous = browse[position - 1]?.issue.id
+  const next = position >= 0 ? browse[position + 1]?.issue.id : undefined
   const card = allCards.find((item) => item.issue.id === sheet.issueID)
   const graphLimit = selectedCardLimit(cards, limits.graph, selected)
   const filterCount = Number(type !== "all") + Number(epic !== "all") + Number(workflow !== "all")
@@ -309,6 +337,7 @@ function Workspace() {
             revision === request.current.revision &&
             !request.current.busy &&
             !current.current.choosing &&
+            !current.current.dragID &&
             !current.current.modal
           )
             if ("unchanged" in value) {
@@ -349,6 +378,16 @@ function Workspace() {
   useEffect(() => {
     if (quickProject && quickProject === board?.project.id) quickInput.current?.focus()
   }, [quickProject, board?.project.id])
+  const startIssue = () => {
+    if (!board) return
+    if (savedDrafts[draftKey()]) return openDraft()
+    setQuickProject(board.project.id)
+    quickInput.current?.focus()
+  }
+  const closeQuickEntry = () => {
+    setQuickProject(undefined)
+    toolbar.current?.querySelector<HTMLButtonElement>(".new-issue")?.focus()
+  }
   const openDraft = (value?: IssueDraft) => {
     if (draft) closeDraft(true)
     clearFeedback()
@@ -398,11 +437,14 @@ function Workspace() {
     const shortcut = (event: KeyboardEvent) => {
       if (
         event.defaultPrevented ||
+        event.isComposing ||
+        event.repeat ||
+        current.current.dragID ||
         !visibleBoard ||
         !!draft ||
         !!setup ||
         !!deleting ||
-        (!!card && window.matchMedia("(max-width: 659px)").matches) ||
+        document.querySelector("[aria-expanded=true][aria-haspopup]") ||
         event.metaKey ||
         event.ctrlKey ||
         event.altKey ||
@@ -410,6 +452,15 @@ function Workspace() {
           event.target.closest("input,textarea,[role=combobox],[role=listbox],[role=menu],[contenteditable]"))
       )
         return
+      if (selected && !request.current.busy && (event.key === "j" || event.key === "k")) {
+        const target = event.key === "j" ? next : previous
+        if (target) {
+          event.preventDefault()
+          select(target)
+        }
+        return
+      }
+      if (card && window.matchMedia("(max-width: 659px)").matches) return
       if (event.key === "/") {
         event.preventDefault()
         searchInput.current?.focus()
@@ -417,12 +468,12 @@ function Workspace() {
       }
       if (event.key.toLowerCase() === "n" && !request.current.busy) {
         event.preventDefault()
-        openDraft()
+        startIssue()
       }
     }
     document.addEventListener("keydown", shortcut)
     return () => document.removeEventListener("keydown", shortcut)
-  }, [visibleBoard, draft, setup, deleting, card, savedDrafts, board, quickTitle])
+  }, [visibleBoard, draft, setup, deleting, card, savedDrafts, board, quickTitle, previous, next, selected])
   const select = (id: string) => {
     if (!allCards.some((item) => item.issue.id === id)) {
       setError("This issue is outside the current board. Refresh to check for changes.")
@@ -733,6 +784,18 @@ function Workspace() {
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                   onKeyDown={(event) => {
+                    if (event.nativeEvent.isComposing) return
+                    if (event.key === "Enter" && query.trim() && cards.length === 1 && !busy) {
+                      event.preventDefault()
+                      select(cards[0].issue.id)
+                      requestAnimationFrame(() => {
+                        const match = document.querySelector<HTMLElement>(
+                          ".issue-card.is-selected .card-open, .list-group li.is-selected .list-title, .graph-node.is-selected",
+                        )
+                        if (window.innerWidth >= 660) (match ?? searchInput.current)?.focus({ preventScroll: true })
+                      })
+                      return
+                    }
                     if (event.key !== "Escape" || !query) return
                     event.preventDefault()
                     setQuery("")
@@ -754,7 +817,12 @@ function Workspace() {
                           <X />
                         </button>
                       )}
-                      <span className="search-count" aria-label={`${cards.length} of ${allCards.length} issues`}>
+                      <span
+                        className="search-count"
+                        role="status"
+                        aria-atomic="true"
+                        aria-label={`${cards.length} of ${allCards.length} issues`}
+                      >
                         {filtered ? `${cards.length}/${allCards.length}` : allCards.length}
                       </span>
                     </span>
@@ -780,11 +848,7 @@ function Workspace() {
               className="new-issue"
               aria-label={savedDrafts[draftKey()] ? "Resume draft" : "New issue"}
               title={savedDrafts[draftKey()] ? "Resume draft (N)" : "New issue (N)"}
-              onClick={() => {
-                if (savedDrafts[draftKey()]) return openDraft()
-                setQuickProject(board!.project.id)
-                quickInput.current?.focus()
-              }}
+              onClick={startIssue}
             >
               <Plus />
               <span className="toolbar-label">{savedDrafts[draftKey()] ? "Resume draft" : "New issue"}</span>
@@ -839,18 +903,29 @@ function Workspace() {
         />
       ) : (
         <>
-          {!cards.length && view !== "board" ? (
+          {!cards.length ? (
             <div className="empty-state">
-              <h2>{filtered ? "No issues match" : "Your first issue starts here"}</h2>
+              {filtered ? <SearchX aria-hidden="true" /> : <Columns3 aria-hidden="true" />}
+              <h2>{filtered ? "No matching issues" : "Create your first issue"}</h2>
               <p>
                 {filtered
-                  ? "Try a different search or clear your filters."
-                  : "Create an issue, or drop a text brief onto the board."}
+                  ? query.trim()
+                    ? "Try a different title, issue ID or label."
+                    : "Clear the filters to see all issues."
+                  : "Start with a title or drop a text file here to turn it into a draft."}
               </p>
-              <ActionButton size="lg" disabled={!!busy} onClick={() => (filtered ? clearFilters() : openDraft())}>
+              <ActionButton
+                size="lg"
+                disabled={!!busy}
+                onClick={() => {
+                  if (!filtered) return openDraft()
+                  clearFilters()
+                  searchInput.current?.focus()
+                }}
+              >
                 {filtered
                   ? query.trim() && filterCount > 0
-                    ? "Reset search and filters"
+                    ? "Clear search and filters"
                     : query.trim()
                       ? "Clear search"
                       : "Clear filters"
@@ -860,7 +935,6 @@ function Workspace() {
           ) : view === "board" ? (
             <Kanban
               viewport={boardViewport}
-              onCreate={() => openDraft()}
               selectedID={selected}
               cards={cards}
               busy={!!busy}
@@ -883,7 +957,7 @@ function Workspace() {
           ) : view === "list" ? (
             <IssueList
               selectedID={selected}
-              cards={cards}
+              cards={browse}
               busy={!!busy}
               limit={limits.list}
               onMore={(limit) => setLimits((value) => ({ ...value, list: limit + 100 }))}
@@ -906,7 +980,7 @@ function Workspace() {
                     size="lg"
                     onClick={() => setLimits((value) => ({ ...value, graph: graphLimit + 200 }))}
                   >
-                    Show 200 more
+                    Show {Math.min(200, cards.length - graphLimit)} more
                   </ActionButton>
                 </div>
               )}
@@ -948,10 +1022,10 @@ function Workspace() {
           {quickProject === board.project.id && (
             <form
               onKeyDown={(event) => {
-                if (event.key === "Escape") {
-                  setQuickProject(undefined)
-                  toolbar.current?.querySelector<HTMLButtonElement>(".new-issue")?.focus()
-                }
+                if (event.key !== "Escape" || event.nativeEvent.isComposing) return
+                event.preventDefault()
+                event.stopPropagation()
+                closeQuickEntry()
               }}
               className="quick-create"
               onSubmit={(event) => {
@@ -1004,6 +1078,17 @@ function Workspace() {
               >
                 <Plus />
                 <span className="quick-label">Create</span>
+              </ActionButton>
+              <ActionButton
+                type="button"
+                variant="ghost"
+                size="icon-lg"
+                disabled={!!busy}
+                aria-label="Close quick entry"
+                title="Close quick entry (Esc)"
+                onClick={closeQuickEntry}
+              >
+                <X />
               </ActionButton>
             </form>
           )}
@@ -1082,8 +1167,8 @@ function Workspace() {
             }
             openDraft(savedDrafts[draftKey(card.issue.id)] ?? { ...original, issueID: card.issue.id, original })
           }}
-          previous={cards[cards.findIndex((item) => item.issue.id === card.issue.id) - 1]?.issue.id}
-          next={cards[cards.findIndex((item) => item.issue.id === card.issue.id) + 1]?.issue.id}
+          previous={previous}
+          next={next}
           onProperty={(value) =>
             void perform(
               "Updating issue…",

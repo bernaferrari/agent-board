@@ -67,8 +67,8 @@
   line-height: 1.5;
 }
 .graph-view .graph-scroll {
-  background-image: radial-gradient(color-mix(in srgb, var(--board-muted) 20%, transparent) 0.8px, transparent 1px);
-  background-size: 18px 18px;
+  background-image: radial-gradient(color-mix(in srgb, var(--board-muted) 11%, transparent) 0.8px, transparent 1px);
+  background-size: 22px 22px;
   background-attachment: local;
   cursor: grab;
   touch-action: none;
@@ -83,7 +83,6 @@
 .graph-node-group {
   position: absolute;
   width: 276px;
-  height: 144px;
 }
 .graph-space {
   position: relative;
@@ -94,17 +93,68 @@
   top: 0;
   left: 0;
 }
-.graph-view .graph-edges > path {
+.graph-view .graph-edges > g {
+  color: color-mix(in srgb, var(--board-muted) 54%, var(--board-surface));
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.graph-view .graph-edges > path.edge-critical {
-  color: var(--board-text);
-  stroke-width: 1.75;
+.graph-view .graph-edges > g.edge-critical {
+  color: color-mix(in srgb, var(--board-muted) 72%, var(--board-surface));
+  stroke-width: 1.65;
 }
-.graph-view .graph-edges > path.edge-active {
-  color: var(--board-text);
+.graph-view .graph-edges > g.edge-active {
+  color: var(--board-muted);
   stroke-width: 2.5;
+}
+.graph-edges .edge-head {
+  stroke-dasharray: none;
+}
+.graph-edges > g.graph-dim {
+  opacity: 0.34;
+}
+.graph-status,
+.graph-blockers {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 7px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--tone, var(--issue-slate)) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone, var(--issue-slate)) 24%, transparent);
+  color: var(--tone, var(--issue-slate));
+  font-size: 11px;
+  line-height: 20px;
+  font-weight: 600;
+}
+.graph-status {
+  display: block;
+  max-width: 160px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.graph-blockers {
+  --tone: var(--issue-red);
+  border-radius: 5px;
+  padding: 0 5px;
+}
+.graph-blockers svg {
+  width: 12px;
+  height: 12px;
+}
+.graph-node-group .graph-node > strong {
+  -webkit-line-clamp: 2;
+  line-height: 1.35;
+}
+.graph-node-group .graph-node-footer {
+  min-height: 20px;
+}
+.graph-node-group .graph-node.is-focused,
+.graph-node-group .graph-node.is-selected {
+  border-color: var(--board-muted);
+  box-shadow:
+    0 0 0 1px var(--board-muted),
+    0 4px 12px rgb(0 0 0 / 9%);
 }
 .graph-view .graph-minimap line.edge-critical {
   stroke: var(--issue-red);
@@ -126,9 +176,7 @@
 .graph-node-group .graph-node {
   inset: 0;
 }
-.graph-node-group .graph-node.is-focused {
-  border-color: var(--board-text);
-}
+
 .graph-node.has-chat .graph-node-footer {
   padding-right: 58px;
 }
@@ -146,7 +194,13 @@
   height: 12px;
 }
 .graph-node-group:has(.graph-dim) .graph-node-chat {
-  opacity: 0.35;
+  opacity: 0.45;
+}
+@media (hover: hover) and (pointer: fine) {
+  .graph-node-group:not(:hover):not(:focus-within) .graph-node-chat {
+    opacity: 0;
+    pointer-events: none;
+  }
 }
 .graph-empty {
   position: absolute;
@@ -232,14 +286,14 @@
 }
 .graph-view .graph-node,
 .graph-view .graph-node-chat,
-.graph-view .graph-edges > path,
+.graph-view .graph-edges > g,
 .graph-view .graph-minimap .map-node {
   transition: none;
 }
 @media (hover: hover) and (pointer: fine) {
   .graph-view[data-highlight-input="pointer"] .graph-node,
   .graph-view[data-highlight-input="pointer"] .graph-node-chat,
-  .graph-view[data-highlight-input="pointer"] .graph-edges > path,
+  .graph-view[data-highlight-input="pointer"] .graph-edges > g,
   .graph-view[data-highlight-input="pointer"] .graph-minimap .map-node {
     transition: opacity 120ms cubic-bezier(0.25, 0.46, 0.45, 0.94);
   }
@@ -247,7 +301,7 @@
 @media (prefers-reduced-motion: reduce) {
   .graph-view[data-highlight-input="pointer"] .graph-node,
   .graph-view[data-highlight-input="pointer"] .graph-node-chat,
-  .graph-view[data-highlight-input="pointer"] .graph-edges > path,
+  .graph-view[data-highlight-input="pointer"] .graph-edges > g,
   .graph-view[data-highlight-input="pointer"] .graph-minimap .map-node {
     transition: none;
   }
@@ -301,8 +355,8 @@
     min-height: 32px;
     padding-right: 64px;
   }
-  .graph-node.has-chat > strong {
-    -webkit-line-clamp: 2;
+  .graph-node-group .graph-node.has-chat {
+    gap: 5px;
   }
   .graph-control-group > button {
     min-width: 44px;

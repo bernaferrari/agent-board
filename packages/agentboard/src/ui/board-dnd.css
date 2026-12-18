@@ -1,7 +1,34 @@
 /* Pointer placement follows the historical board geometry; previews never take input. */
-.card-open,
-.lane-title {
-  touch-action: none;
+.drag-grip {
+  display: none;
+}
+@media (any-pointer: coarse) {
+  .kanban .card-open {
+    position: relative;
+  }
+  .kanban .card-open .issue-badges {
+    padding-right: 32px;
+  }
+  .kanban .drag-grip {
+    display: grid;
+    place-items: center;
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 44px;
+    height: 44px;
+    color: var(--board-muted);
+    touch-action: none;
+    cursor: grab;
+  }
+  .kanban .lane-title .drag-grip {
+    top: 50%;
+    transform: translateY(-50%);
+  }
+  .drag-grip svg {
+    width: 17px;
+    height: 17px;
+  }
 }
 .kanban.pointer-dragging,
 .kanban.pointer-dragging .card-open,

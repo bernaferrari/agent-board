@@ -10,8 +10,8 @@ test("a skipped prerequisite routes outside the intervening card", () => {
   const route = graphEdgeRoute(nodes[0], nodes[2], nodes)
   expect(route.collisions).toBe(0)
   expect(route.points.some((point) => point.y < 104 || point.y > 264)).toBe(true)
-  expect(route.points[0]).toEqual({ x: 400, y: 184 })
-  expect(route.points.at(-1)).toEqual({ x: 836, y: 184 })
+  expect(route.points[0]).toEqual({ x: 400, y: 174 })
+  expect(route.points.at(-1)).toEqual({ x: 836, y: 174 })
   expect(route.path).not.toContain("NaN")
 })
 
@@ -23,8 +23,8 @@ test("manually reversed nodes change attachment sides and still avoid obstacles"
   ]
   const route = graphEdgeRoute(nodes[0], nodes[2], nodes)
   expect(route.collisions).toBe(0)
-  expect(route.points[0]).toEqual({ x: 836, y: 184 })
-  expect(route.points.at(-1)).toEqual({ x: 400, y: 184 })
+  expect(route.points[0]).toEqual({ x: 836, y: 174 })
+  expect(route.points.at(-1)).toEqual({ x: 400, y: 174 })
 })
 
 test("same-column links use an outside lane instead of cutting through stacked cards", () => {
@@ -65,4 +65,22 @@ test("nodes at the world origin retain outside routes within the fitted camera m
   expect(route.points.some((point) => point.y < 0)).toBe(true)
   expect(Math.min(...route.points.map((point) => point.y)) * 1.6 + 200).toBeGreaterThan(0)
   expect(route.path).not.toContain("NaN")
+})
+
+test("connectors stop at the base of an open head on all four attachment sides", () => {
+  const source = { id: "source", x: 500, y: 500 }
+  for (const [dx, dy] of [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ]) {
+    const target = { id: "target", x: source.x + dx * 400, y: source.y + dy * 400 }
+    const route = graphEdgeRoute(source, target, [source, target])
+    const tip = route.points.at(-1)!
+    expect(route.path.endsWith(` L ${tip.x - dx * 12} ${tip.y - dy * 12}`)).toBe(true)
+    expect(route.arrow).toContain(` L ${tip.x} ${tip.y} L `)
+    expect(route.arrow.endsWith(` L ${tip.x - dx * 2} ${tip.y - dy * 2}`)).toBe(true)
+    expect(route.arrow).not.toContain("NaN")
+  }
 })

@@ -1,3 +1,5 @@
+import { GRAPH_NODE_HEIGHT } from "./graph-routing"
+
 export function minimapNavigation(input: {
   point: { x: number; y: number }
   graph: { width: number; height: number }
@@ -49,7 +51,7 @@ export function graphFitViewport(input: {
     left: Math.min(...input.nodes.map((node) => node.x)),
     top: Math.min(...input.nodes.map((node) => node.y)),
     right: Math.max(...input.nodes.map((node) => node.x + 276)),
-    bottom: Math.max(...input.nodes.map((node) => node.y + 144)),
+    bottom: Math.max(...input.nodes.map((node) => node.y + GRAPH_NODE_HEIGHT)),
   }
   const exclusions = [...(input.exclusion ? [input.exclusion] : []), ...(input.exclusions ?? [])].filter(
     (rect) => rect.width > 0 && rect.height > 0,

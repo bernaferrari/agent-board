@@ -34,6 +34,12 @@
   margin-top: 4px;
   padding-top: 4px;
 }
+.sheet-navigation-menu kbd {
+  margin-left: auto;
+  color: var(--board-muted);
+  font: inherit;
+  font-size: 12px;
+}
 .sheet-data-heading {
   display: flex;
   align-items: center;

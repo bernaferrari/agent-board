@@ -35,6 +35,8 @@ export function usePointerBoardDrag(props: {
   const begin = (event: React.PointerEvent<HTMLElement>, kind: "card" | "lane", id: string) => {
     if (event.button !== 0 || !event.isPrimary || current.current.busy || session.current) return
     if (event.target instanceof Element && event.target.closest(".card-chat")) return
+    if (event.pointerType === "touch" && !(event.target instanceof Element && event.target.closest(".drag-grip")))
+      return
     const viewport = current.current.viewport.current
     const source = event.currentTarget.closest<HTMLElement>(kind === "card" ? ".issue-card" : ".column")
     const group = current.current.groups.find((group) =>
@@ -48,6 +50,14 @@ export function usePointerBoardDrag(props: {
     const originalBefore = sourceOrder[sourceOrder.indexOf(id) + 1]
     const workspace = viewport.closest<HTMLElement>(".workspace-board") ?? viewport
     const excluded = () => {
+      const board = viewport.getBoundingClientRect()
+      if (
+        drag.point.x < board.left ||
+        drag.point.x >= board.right ||
+        drag.point.y < board.top ||
+        drag.point.y >= board.bottom
+      )
+        return true
       const bounds = workspace.getBoundingClientRect()
       const composerHeight =
         Number.parseFloat(document.documentElement.style.getPropertyValue("--board-composer-height")) || 0
@@ -65,7 +75,6 @@ export function usePointerBoardDrag(props: {
       frame: 0,
       finished: false,
       time: 0,
-      lastValid: undefined as Placement | undefined,
     }
     const card = group.cards.find((card) => card.issue.id === id)
     const laneRects = () =>
@@ -75,9 +84,6 @@ export function usePointerBoardDrag(props: {
         element,
       }))
     const resolve = () => {
-      if (excluded()) return { excluded: true }
-      const bounds = viewport.getBoundingClientRect()
-      if (drag.point.y < bounds.top || drag.point.y > bounds.bottom) return {}
       const lanes = laneRects()
       const column = nearestBoardLane(lanes, drag.point)
       const lane = lanes.find((lane) => lane.id === column)
@@ -99,7 +105,6 @@ export function usePointerBoardDrag(props: {
       }
     }
     const publish = (target?: Placement) => {
-      if (target) drag.lastValid = target
       setPlacement((value) => (value?.column === target?.column && value?.before === target?.before ? value : target))
       current.current.onDropColumn(target?.column)
     }
@@ -144,8 +149,7 @@ export function usePointerBoardDrag(props: {
       window.removeEventListener("keydown", key, true)
       window.removeEventListener("blur", cancel)
       viewport.removeEventListener("lostpointercapture", cancel)
-      const resolved = drag.active && kind === "card" ? resolve() : undefined
-      const target = resolved?.target ?? (!resolved?.lane && !resolved?.excluded ? drag.lastValid : undefined)
+      const target = drag.active && kind === "card" ? resolve().target : undefined
       const before = drag.active && kind === "lane" ? beforeBoardLane(laneRects(), id, drag.point.x) : undefined
       if (viewport.hasPointerCapture(drag.pointerID)) viewport.releasePointerCapture(drag.pointerID)
       session.current = undefined
@@ -196,7 +200,10 @@ export function usePointerBoardDrag(props: {
     }
     const key = (keyboard: KeyboardEvent) => {
       if (keyboard.key !== "Escape") return
-      if (drag.active) keyboard.preventDefault()
+      if (drag.active) {
+        keyboard.preventDefault()
+        keyboard.stopPropagation()
+      }
       finish(false)
     }
     session.current = { finish }

@@ -7,7 +7,7 @@ import { readIssueSelection, readIssueLink } from "../issue-selection"
 import { createContextTracker, contextForHost } from "./context-sync"
 
 export const app = new App(
-  { name: "AgentBoard", version: "0.1.34" },
+  { name: "AgentBoard", version: "0.1.35" },
   { availableDisplayModes: ["fullscreen", "inline"] },
   { autoResize: false },
 )
