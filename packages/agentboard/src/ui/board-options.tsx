@@ -78,6 +78,11 @@ export function BoardOptions(props: {
               <span>
                 Search <kbd>/</kbd>
               </span>
+              {props.view !== "graph" && (
+                <span>
+                  Browse issues <kbd>{props.view === "board" ? "← ↑ ↓ →" : "↑ ↓"}</kbd>
+                </span>
+              )}
             </div>
           </Popover.Popup>
         </HostPopoverPositioner>

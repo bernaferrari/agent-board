@@ -10,7 +10,7 @@ import { buildAgentBoardGraph, graphDragUpdate, graphScopeCards, graphScopeNodes
 import { allCards } from "./board-state"
 import { isDeferred, priorityLabel, statusLabel } from "./presentation"
 import { graphFitViewport, graphRevealOffset, graphZoomViewport, minimapNavigation } from "./graph-navigation"
-import { graphEdgeRoute, GRAPH_NODE_HEIGHT } from "./graph-routing"
+import { graphEdgeRoute, GRAPH_NODE_HEIGHT, incomingPorts } from "./graph-routing"
 import { app, hostInsets } from "./bridge"
 import "./graph-polish.css"
 
@@ -50,7 +50,7 @@ export function Graph(props: {
   const pendingNavigation = useRef<{ left: number; top: number } | undefined>(undefined)
   const navigationFrame = useRef(0)
   const navigating = useRef(false)
-  const initiallyFitted = useRef(false)
+  const fittedScope = useRef<string | undefined>(undefined)
   const [offsets, setOffsets] = useState<Record<string, { x: number; y: number }>>({})
   const viewport = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLDivElement>(null)
@@ -152,26 +152,12 @@ export function Graph(props: {
             ),
           }
         : undefined
-    const minimapBounds = element.closest(".graph-stage")?.querySelector(".graph-minimap")?.getBoundingClientRect()
-    const minimapExclusion = minimapBounds
-      ? {
-          x: Math.max(0, minimapBounds.left - viewportBounds.left),
-          y: Math.max(0, minimapBounds.top - viewportBounds.top),
-          width: Math.max(
-            0,
-            Math.min(viewportBounds.right, minimapBounds.right) - Math.max(viewportBounds.left, minimapBounds.left),
-          ),
-          height: Math.max(
-            0,
-            Math.min(viewportBounds.bottom, minimapBounds.bottom) - Math.max(viewportBounds.top, minimapBounds.top),
-          ),
-        }
-      : undefined
+    // Fit hides the minimap when all nodes are visible. Reserving its old footprint
+    // here would shrink the result and make the next Fit jump to a different scale.
     const next = graphFitViewport({
       nodes,
       viewport: { width: element.clientWidth, height: element.clientHeight },
       exclusion,
-      exclusions: minimapExclusion ? [minimapExclusion] : [],
     })
     if (!next) return
     navigating.current = true
@@ -206,10 +192,10 @@ export function Graph(props: {
     return () => cancelAnimationFrame(navigationFrame.current)
   }, [zoom, canvasPadding])
   useEffect(() => {
-    if (initiallyFitted.current || !graph.nodes.length || !viewportState.width || !viewportState.height) return
-    initiallyFitted.current = true
+    if (fittedScope.current === scope || !graph.nodes.length || !viewportState.width || !viewportState.height) return
+    fittedScope.current = scope
     fit()
-  }, [graph.nodes.length, viewportState.width, viewportState.height])
+  }, [scope, graph.nodes.length, viewportState.width, viewportState.height])
   useEffect(() => {
     const element = viewport.current
     if (!element) return
@@ -277,7 +263,7 @@ export function Graph(props: {
     if (focused && element.isConnected && document.activeElement === document.body)
       element.focus({ preventScroll: true })
   }
-  const byID = new Map(graph.nodes.map((node) => [node.id, node]))
+  const byID = useMemo(() => new Map(graph.nodes.map((node) => [node.id, node])), [graph.nodes])
   const activeID =
     highlightInput === "pointer" && hoveredID && byID.has(hoveredID)
       ? hoveredID
@@ -296,16 +282,18 @@ export function Graph(props: {
   const routeCache = useRef(new Map<string, { input: string; endpoints: string; path: string; arrow: string }>())
   const routedEdges = useMemo(() => {
     const pairs = new Map<string, number>()
+    const ports = incomingPorts(byID, graph.edges)
     const signature = graph.nodes.map((node) => `${node.id}:${node.x}:${node.y}`).join("|")
     const nextCache = new Map<string, { input: string; endpoints: string; path: string; arrow: string }>()
     const routes = graph.edges.flatMap((edge) => {
-      const source = graph.nodes.find((node) => node.id === edge.sourceIssueID)
-      const target = graph.nodes.find((node) => node.id === edge.targetIssueID)
+      const source = byID.get(edge.sourceIssueID)
+      const target = byID.get(edge.targetIssueID)
       if (!source || !target) return []
       const pair = `${edge.sourceIssueID}:${edge.targetIssueID}`
       const offset = pairs.get(pair) ?? 0
       pairs.set(pair, offset + 1)
-      const endpoints = `${source.x}:${source.y}:${target.x}:${target.y}:${offset}`
+      const port = ports.get(edge.id)
+      const endpoints = `${source.x}:${source.y}:${target.x}:${target.y}:${offset}:${port}`
       const input = `${signature}|${endpoints}`
       const cached = routeCache.current.get(edge.id)
       const heldWhileDragging =
@@ -316,13 +304,13 @@ export function Graph(props: {
       const route =
         cached && (cached.input === input || heldWhileDragging)
           ? cached
-          : { input, endpoints, ...graphEdgeRoute(source, target, graph.nodes, offset) }
+          : { input, endpoints, ...graphEdgeRoute(source, target, graph.nodes, offset, port) }
       nextCache.set(edge.id, route)
       return [{ ...edge, path: route.path, arrow: route.arrow }]
     })
     routeCache.current = nextCache
     return routes
-  }, [graph.nodes, graph.edges])
+  }, [graph.nodes, graph.edges, byID])
   const paintedEdges = [...routedEdges].sort(
     (a, b) =>
       Number(a.sourceIssueID === activeID || a.targetIssueID === activeID) -
@@ -361,7 +349,7 @@ export function Graph(props: {
         <span className="graph-count">
           {props.filtered
             ? `${graph.nodes.filter((node) => matches.has(node.id)).length} matching${graph.nodes.some((node) => !matches.has(node.id)) ? ` · ${graph.nodes.filter((node) => !matches.has(node.id)).length} related` : ""}`
-            : `${graph.nodes.length} issues · ${graph.edges.length} links`}
+            : `${graph.nodes.length} ${graph.nodes.length === 1 ? "issue" : "issues"} · ${graph.edges.length} ${graph.edges.length === 1 ? "link" : "links"}`}
         </span>
         <div className="graph-control-group">
           <ActionButton
@@ -556,6 +544,7 @@ export function Graph(props: {
           >
             <div
               className="graph-canvas"
+              data-scale={zoom < 0.58 ? "overview" : zoom < 0.88 ? "compact" : "full"}
               ref={canvas}
               style={{
                 width: graph.width,

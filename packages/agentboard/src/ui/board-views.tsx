@@ -6,7 +6,7 @@ import "./board-dnd.css"
 import "./board-spacing.css"
 import "./list-parity.css"
 import { REVIEW_LABEL } from "../types"
-import type { CSSProperties, RefObject } from "react"
+import type { CSSProperties, KeyboardEvent, RefObject } from "react"
 import {
   CircleCheck,
   CircleDashed,
@@ -128,6 +128,7 @@ export function Kanban(props: {
         style={{ "--board-columns": groups.length } as CSSProperties}
         className={`kanban ${drag.preview ? "pointer-dragging" : ""}`}
         aria-label="Issue board"
+        onKeyDown={navigateIssues}
         tabIndex={0}
         onDragStartCapture={(event) => event.preventDefault()}
         onClickCapture={drag.suppressClick}
@@ -435,7 +436,7 @@ export function IssueList(props: {
   )
   const visible = new Set(props.cards.slice(0, limit).map((card) => card.issue.id))
   return (
-    <div ref={viewport} className="issue-list" aria-label="Issues grouped by status">
+    <div ref={viewport} className="issue-list" aria-label="Issues grouped by status" onKeyDown={navigateIssues}>
       {orderedBoardGroups(props.cards, props.layout?.columns)
         .filter((group) => group.cards.some((card) => visible.has(card.issue.id)))
         .map((group) => (
@@ -529,6 +530,34 @@ export function IssueList(props: {
       )}
     </div>
   )
+}
+
+function navigateIssues(event: KeyboardEvent<HTMLElement>) {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.defaultPrevented) return
+  if (!(event.target instanceof HTMLButtonElement) || !event.target.matches(".card-open, .list-title")) return
+  const board = event.currentTarget.classList.contains("kanban")
+  const sideways = event.key === "ArrowLeft" || event.key === "ArrowRight"
+  if (sideways ? !board : !["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return
+  const lane = event.target.closest<HTMLElement>(".column-cards")
+  const items = Array.from((lane ?? event.currentTarget).querySelectorAll<HTMLButtonElement>(".card-open, .list-title"))
+  const index = items.indexOf(event.target)
+  const direction = event.key === "ArrowUp" || event.key === "ArrowLeft" ? -1 : 1
+  const lanes = sideways
+    ? Array.from(event.currentTarget.querySelectorAll<HTMLElement>(".column-cards:has(.card-open)"))
+    : []
+  const adjacent = lane && sideways ? lanes[lanes.indexOf(lane) + direction] : undefined
+  const neighbors = adjacent?.querySelectorAll<HTMLButtonElement>(".card-open")
+  const target = sideways
+    ? neighbors?.[Math.min(index, neighbors.length - 1)]
+    : event.key === "Home"
+      ? items[0]
+      : event.key === "End"
+        ? items.at(-1)
+        : items[index + direction]
+  event.preventDefault()
+  if (!target) return
+  target.focus({ preventScroll: true })
+  revealIssue(target, adjacent ?? lane ?? event.currentTarget, "instant", board ? event.currentTarget : undefined)
 }
 
 function revealIssue(row: HTMLElement, vertical: HTMLElement, behavior: ScrollBehavior, horizontal?: HTMLElement) {

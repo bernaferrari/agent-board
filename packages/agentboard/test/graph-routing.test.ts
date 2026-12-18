@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { graphEdgeRoute } from "../src/ui/graph-routing"
+import { graphEdgeRoute, incomingPorts } from "../src/ui/graph-routing"
 
 test("a skipped prerequisite routes outside the intervening card", () => {
   const nodes = [
@@ -83,4 +83,18 @@ test("connectors stop at the base of an open head on all four attachment sides",
     expect(route.arrow.endsWith(` L ${tip.x - dx * 2} ${tip.y - dy * 2}`)).toBe(true)
     expect(route.arrow).not.toContain("NaN")
   }
+})
+
+test("incoming arrows are ordered, stay on the card, and keep aligned connections straight", () => {
+  const target = { id: "target", x: 500, y: 0 }
+  const sources = Array.from({ length: 8 }, (_, index) => ({ id: String(index), x: 0, y: (index - 2) * 50 }))
+  const nodes = new Map([...sources, target].map((node) => [node.id, node]))
+  const edges = sources.map((node) => ({ id: node.id, sourceIssueID: node.id, targetIssueID: target.id }))
+  const ports = incomingPorts(nodes, [...edges].reverse())
+  const shifts = sources.map((node) => ports.get(node.id)!)
+  expect(shifts[2]).toBe(0)
+  expect(Math.max(...shifts.map(Math.abs))).toBeLessThanOrEqual(42)
+  expect(new Set(shifts).size).toBe(sources.length)
+  expect(shifts).toEqual([...shifts].sort((a, b) => a - b))
+  expect(ports).toEqual(incomingPorts(nodes, edges))
 })

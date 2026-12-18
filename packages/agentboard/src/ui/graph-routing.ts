@@ -3,9 +3,43 @@ export const GRAPH_NODE_HEIGHT = 124
 type Point = { x: number; y: number }
 type Node = Point & { id: string }
 
+// Keep incoming arrows distinct, ordered by their source on each side of a card.
+export function incomingPorts(
+  nodes: Map<string, Node>,
+  edges: { id: string; sourceIssueID: string; targetIssueID: string }[],
+) {
+  const sides = new Map<string, { id: string; coordinate: number }[]>()
+  for (const edge of edges) {
+    const from = nodes.get(edge.sourceIssueID)
+    const to = nodes.get(edge.targetIssueID)
+    if (!from || !to) continue
+    const horizontal = Math.abs(from.x - to.x) >= Math.abs(from.y - to.y)
+    const side = horizontal ? (from.x < to.x ? "left" : "right") : from.y < to.y ? "top" : "bottom"
+    const key = to.id + ":" + side
+    const group = sides.get(key) ?? []
+    group.push({ id: edge.id, coordinate: horizontal ? from.y - to.y : from.x - to.x })
+    sides.set(key, group)
+  }
+  const offsets = new Map<string, number>()
+  for (const group of sides.values()) {
+    group.sort((a, b) => a.coordinate - b.coordinate || a.id.localeCompare(b.id))
+    const aligned = group.findIndex((edge) => edge.coordinate === 0)
+    const center = aligned < 0 ? (group.length - 1) / 2 : aligned
+    const step = Math.min(28, 42 / Math.max(1, center, group.length - 1 - center))
+    group.forEach((edge, index) => offsets.set(edge.id, (index - center) * step))
+  }
+  return offsets
+}
+
 // Rectilinear candidates keep long prerequisites out of intervening cards. The
 // outer lanes provide a fallback; attachment sides follow geometry, not old depth.
-export function graphEdgeRoute(source: Node, target: Node, nodes: Node[], offset = 0) {
+export function graphEdgeRoute(
+  source: Node,
+  target: Node,
+  nodes: Node[],
+  offset = 0,
+  targetOffset = Math.min(40, offset * 8),
+) {
   const rects = nodes.map((node) => ({
     id: node.id,
     left: node.x - 8,
@@ -14,7 +48,7 @@ export function graphEdgeRoute(source: Node, target: Node, nodes: Node[], offset
     bottom: node.y + GRAPH_NODE_HEIGHT + 8,
   }))
   const ports = (node: Node, side: "left" | "right" | "top" | "bottom") => {
-    const shift = Math.min(40, offset * 8)
+    const shift = node === target ? targetOffset : Math.min(40, offset * 8)
     const point =
       side === "left"
         ? { x: node.x - 12, y: node.y + GRAPH_NODE_HEIGHT / 2 + shift }
@@ -71,12 +105,13 @@ export function graphEdgeRoute(source: Node, target: Node, nodes: Node[], offset
     )
   const start = ports(source, pairs[0][0])
   const end = ports(target, pairs[0][1])
-  const middle = (start.lead.x + end.lead.x) / 2 + offset * 12
+  const horizontal = pairs[0][0] === "right" || pairs[0][0] === "left"
+  const middle = (horizontal ? (start.lead.x + end.lead.x) / 2 : (start.lead.y + end.lead.y) / 2) + offset * 12
   const direct = [
     start.point,
     start.lead,
-    { x: middle, y: start.lead.y },
-    { x: middle, y: end.lead.y },
+    horizontal ? { x: middle, y: start.lead.y } : { x: start.lead.x, y: middle },
+    horizontal ? { x: middle, y: end.lead.y } : { x: end.lead.x, y: middle },
     end.lead,
     end.point,
   ].filter((point, index, points) => !index || point.x !== points[index - 1].x || point.y !== points[index - 1].y)

@@ -146,6 +146,36 @@
   -webkit-line-clamp: 2;
   line-height: 1.35;
 }
+/* Keep the title legible as Fit reduces the scale. The hit area and routing stay fixed. */
+.graph-canvas[data-scale="compact"] .graph-node > strong {
+  font-size: 16px;
+  line-height: 1.25;
+}
+.graph-canvas[data-scale="compact"] .graph-status {
+  font-size: 12px;
+}
+.graph-canvas[data-scale="overview"] .graph-node {
+  gap: 6px;
+  padding: 12px 14px;
+}
+.graph-canvas[data-scale="overview"] .graph-node > strong {
+  font-size: 21px;
+  line-height: 1.2;
+}
+.graph-canvas[data-scale="overview"] .graph-status {
+  font-size: 15px;
+  line-height: 24px;
+}
+.graph-canvas[data-scale="overview"] .graph-node-footer {
+  display: none;
+}
+.graph-canvas[data-scale="overview"] .graph-node-chat {
+  bottom: auto;
+  top: 6px;
+}
+.graph-canvas[data-scale="overview"] .graph-node.has-chat .graph-status {
+  max-width: 132px;
+}
 .graph-node-group .graph-node-footer {
   min-height: 20px;
 }

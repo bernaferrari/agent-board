@@ -53,6 +53,8 @@ Choose **Mark done** to close an issue and keep its history. You can reopen it l
 | Open the only search result | Enter |
 | Next or previous issue with details open | J or K |
 | Save a draft or note | ⌘Enter or Ctrl+Enter |
+| Browse cards across lanes or rows in List | Arrow keys |
+| First or last visible issue in a lane or list | Home or End |
 | Move a focused card | Alt+↑ or Alt+↓ |
 | Move a focused lane | Alt+← or Alt+→ |
 | Move a graph node | Shift+arrow keys |
